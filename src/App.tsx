@@ -203,6 +203,7 @@ const MatericoDealsView = React.lazy(() => import('./components/MatericoDealsVie
 const MatericoListinoView = React.lazy(() => import('./components/MatericoListinoView').then((m) => ({ default: m.MatericoListinoView })));
 const MatericoContractsView = React.lazy(() => import('./components/MatericoContractsView').then((m) => ({ default: m.MatericoContractsView })));
 const MatericoMappaView = React.lazy(() => import('./components/MatericoMappaView').then((m) => ({ default: m.MatericoMappaView })));
+const MktDashboard = React.lazy(() => import('./components/MktDashboard'));
 const MatericoHomeView = React.lazy(() => import('./components/MatericoHomeView').then((m) => ({ default: m.MatericoHomeView })));
 const PianoFinanziarioView = React.lazy(() => import('./components/PianoFinanziarioView').then((m) => ({ default: m.PianoFinanziarioView })));
 const ProgFatturazioneView = React.lazy(() => import('./components/ProgFatturazioneView').then((m) => ({ default: m.ProgFatturazioneView })));
@@ -723,8 +724,6 @@ export default function App() {
     if (route !== 'sportal' || !currentUser) return;
     const sec = getSociety(activeSocieta)?.sections.find((s) => s.id === activeSection);
     if (!sec || sec.kind !== 'group') return;
-    // Marketing di Strategico: la dashboard È l'Area Marketing (niente cruscotto generico d'area).
-    if (activeSocieta === 'strategico' && sec.id === 'marketing') { window.location.hash = `#${societaSlug(activeSocieta)}/mkt-centro`; return; }
     if (atLeast(sectionSelfLevel(currentUser, activeSocieta, sec), 'view')) return;
     const child = firstViewableChild(currentUser, activeSocieta, sec);
     if (child) window.location.hash = `#${societaSlug(activeSocieta)}/${child.id}`;
@@ -7425,6 +7424,31 @@ export default function App() {
             </React.Suspense>
           );
         }
+        // Il portale "Marketing" di Strategico: agenda della settimana + visione d'insieme dei clienti.
+        if (activeSection === 'marketing' && activeSocieta === 'strategico') {
+          const isStrat = (soc?: string | null, pid?: string | null) => soc === 'strategico' || (!soc && !!pid && projects[pid]?.division === 'strategico');
+          const socAcc: MktAccount[] = (['strategico', 'studio', 'materico', 'unico', 'fantastico'] as const).map((s) => ({
+            id: s, kind: 'societa' as const, name: (SOCIETA_LABEL as any)[s] || s, active: true, liberatoria: true, createdAt: 0,
+            ...(mktAccounts[s] ? { ...mktAccounts[s], id: s, kind: 'societa' as const, name: (SOCIETA_LABEL as any)[s] || s } : {}),
+          }));
+          return (
+            <React.Suspense fallback={<div className="text-[13px] text-[#6b6b6b] p-8 text-center">Carico…</div>}>
+              <MktDashboard
+                tasks={Object.values(tasks).filter((t: any) => t && isStrat(t.societa, t.projectId)) as any}
+                appointments={Object.values(appointments).filter((a: any) => a && a.societa === 'strategico') as any}
+                accounts={[...socAcc, ...Object.values(mktAccounts).filter((a) => a.kind === 'cliente')]}
+                posts={Object.values(editorialPosts)}
+                expenses={Object.values(mktExpenses)}
+                quotes={Object.values(quotes).filter((q: any) => q.division === 'strategico') as any}
+                userName={(uid) => (uid && (users[uid]?.name || (directory as any)[uid]?.name)) || ''}
+                onNewTask={(d) => openNewTaskEditor(d, '', 'strategico')}
+                onNewAppointment={(d) => handleOpenNewAppointment(d, 'strategico')}
+                onToggleTask={(t: any) => handleToggleTask(t.id, t.date)}
+                onOpen={(h) => { window.location.hash = h; }}
+              />
+            </React.Suspense>
+          );
+        }
         // La Home di Materico mostra il cruscotto dedicato (§1 del processo Materico).
         if (activeSection === 'home' && activeSocieta === 'materico') {
           return (
@@ -7538,8 +7562,6 @@ export default function App() {
       if (par?.kind === 'group') group = par;
     }
     if (!group) return null;
-    // Marketing di Strategico: una sola pagina (Area Marketing), niente barra Dashboard/voci.
-    if (activeSocieta === 'strategico' && group.id === 'marketing') return null;
     const children = society.sections.filter((c) => c.parent === group!.id && canViewSection(currentUser, activeSocieta, c));
     const tabs = [
       { id: group.id, label: group.dashLabel || 'Dashboard', icon: group.dashLabel ? CalendarDays : LayoutGrid },

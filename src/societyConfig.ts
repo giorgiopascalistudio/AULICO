@@ -432,7 +432,7 @@ function standardSections(soc: 'studio' | 'unico' | 'materico' | 'fantastico'): 
 
   // ---- RISORSE UMANE ----
   s.push({ id: 'hr', label: 'Risorse umane', icon: Users, module: 'hr', kind: 'group' });
-  s.push({ id: 'hr-team', label: 'Team & permessi', icon: Users, parent: 'hr', module: 'hr', legacyRoute: 'team' });
+  s.push({ id: 'hr-team', label: 'Team e permessi', icon: Users, parent: 'hr', module: 'hr', legacyRoute: 'team' });
   s.push({ id: 'hr-incentivi', label: 'Piano incentivante', icon: Award, parent: 'hr', module: 'hr', view: 'piano-incentivante', note: 'Merito, fasce bonus, erogato: base della parte variabile.' });
   s.push({ id: 'hr-governance', label: 'Governance', icon: Network, parent: 'hr', module: 'governance', view: 'governance' });
 
@@ -454,7 +454,7 @@ export const SOCIETY_REGISTRY: SocietyConfig[] = [
       { id: 'hr-crm', label: 'CRM', icon: BookUser, parent: 'hr', shared: true, module: 'crm', legacyRoute: 'crm' },
       { id: 'hr-team', label: 'Team & permessi', icon: Users, parent: 'hr', module: 'hr', legacyRoute: 'team', note: 'Approvazione iscritti, ruoli e permessi per società/sezione (la gestione accessi di TUTTO il gruppo vive qui in Strategico).' },
       { id: 'hr-recruiting', label: 'Recruiting', icon: UserPlus, parent: 'hr', module: 'hr', view: 'recruiting', note: 'Annunci di lavoro, pipeline candidati (candidatura→colloquio→prova→inserito), piani di inserimento a 6 mesi.' },
-      { id: 'hr-report', label: 'Report & Tempi', icon: BarChart3, parent: 'hr', module: 'hr', view: 'time-report', note: 'Report automatici dai cronometri: tempo medio per tipo attività, distribuzione ore per collaboratore, storico rilevazioni e liste attività dei collaboratori (base delle riunioni).' },
+      { id: 'hr-report', label: 'Report e tempi', icon: BarChart3, parent: 'hr', module: 'hr', view: 'time-report', note: 'Report automatici dai cronometri: tempo medio per tipo attività, distribuzione ore per collaboratore, storico rilevazioni e liste attività dei collaboratori (base delle riunioni).' },
       { id: 'hr-registro', label: 'Registro attività', icon: ScrollText, parent: 'hr', shared: true, module: 'registro', legacyRoute: 'registro' },
       // === SOTTO-CATEGORIA: Marketing (Centro Marketing: hub di TUTTI gli account gestiti) ===
       { id: 'marketing', label: 'Marketing', icon: Megaphone, module: 'marketing', kind: 'group' },
@@ -462,17 +462,17 @@ export const SOCIETY_REGISTRY: SocietyConfig[] = [
       // === SOTTO-CATEGORIA: Commerciale (Centro Commerciale: la parte commerciale di TUTTE le società) ===
       { id: 'commerciale', label: 'Commerciale', icon: Target, module: 'commerciale', kind: 'group' },
       { id: 'comm-proposte', label: 'Proposte', icon: Lightbulb, parent: 'commerciale', module: 'commerciale', view: 'proposte', note: 'Proposte di Strategico ai clienti del gruppo: senza prezzi, accettate dal portale diventano richieste di preventivo.' },
-      { id: 'comm-centro', label: 'Centro Commerciale', icon: Target, parent: 'commerciale', module: 'commerciale', view: 'commerciale-hub', note: 'Pipeline di tutte le società → workspace per società: preventivi interattivi (il cliente sceglie le voci dal portale col totale live), firma OTP, sconti/maggiorazioni, documenti da modello (contratti Arredi Fissi/FF&E, accordo imprese, manifestazione d\'interesse), listino.' },
+      { id: 'comm-centro', label: 'Area Commerciale', icon: Target, parent: 'commerciale', module: 'commerciale', view: 'commerciale-hub', note: 'Pipeline di tutte le società → workspace per società: preventivi interattivi (il cliente sceglie le voci dal portale col totale live), firma OTP, sconti/maggiorazioni, documenti da modello (contratti Arredi Fissi/FF&E, accordo imprese, manifestazione d\'interesse), listino.' },
       { id: 'comm-clienti', label: 'Registro clienti', icon: BookUser, parent: 'commerciale', module: 'crm', legacyRoute: 'crm', preset: { crmTab: 'clienti' } },
       // === SOTTO-CATEGORIA: Amministrazione & Contabilità (Centro Direzione: amministra TUTTE le società) ===
-      { id: 'amm', label: 'Amministrazione & Contabilità', icon: Briefcase, module: 'finance', kind: 'group' },
-      { id: 'amm-centro', label: 'Centro Direzione', icon: Briefcase, parent: 'amm', module: 'finance', view: 'direzione-hub', note: 'Salute economica di tutte le società + workspace per società con le sezioni della riunione strategica: KPI, Piano finanziario, IVA & Fiscale, Programmazione (fatturazione+costi), BEP, Budget per aree, Cicli aperti, Obiettivi, Report stampabile.' },
+      { id: 'amm', label: 'Amministrazione e contabilità', icon: Briefcase, module: 'finance', kind: 'group' },
+      { id: 'amm-centro', label: 'Area Direzione', icon: Briefcase, parent: 'amm', module: 'finance', view: 'direzione-hub', note: 'Salute economica di tutte le società + workspace per società con le sezioni della riunione strategica: KPI, Piano finanziario, IVA & Fiscale, Programmazione (fatturazione+costi), BEP, Budget per aree, Cicli aperti, Obiettivi, Report stampabile.' },
       { id: 'amm-contabilita', label: 'Contabilità operativa', icon: DollarSign, parent: 'amm', shared: true, module: 'finance', legacyRoute: 'finanze', note: 'Registrazione fatture, scadenze, movimenti e preventivi di tutte le società (selettore Società).' },
       { id: 'amm-adempimenti', label: 'Adempimenti societari', icon: ClipboardCheck, parent: 'amm', module: 'finance', view: 'compliance', note: 'Checklist dei documenti/obblighi di Strategico (PEC, Polizza, Firma, DVR/visite mediche dipendenti…): spunta la presenza e allega i documenti.' },
       { id: 'hr-governance', label: 'Governance', icon: Network, parent: 'amm', module: 'governance', view: 'governance', note: 'Organigramma, mansionari, procedure (SOP), team & permessi, cassaforte password.' },
       // === SOTTO-CATEGORIA: Sviluppo Software ===
       { id: 'software', label: 'Sviluppo Software', icon: Code2, module: 'software', kind: 'group' },
-      { id: 'sw-gestionale', label: 'Gestionale & Automazioni', icon: Code2, parent: 'software', module: 'software', kind: 'placeholder', note: 'Software house interna: gestionale, automazioni, compilatore pratiche.' },
+      { id: 'sw-gestionale', label: 'Gestionale e automazioni', icon: Code2, parent: 'software', module: 'software', kind: 'placeholder', note: 'Software house interna: gestionale, automazioni, compilatore pratiche.' },
       { id: 'sw-aulico', label: 'Aulico — Segnalazioni', icon: Bug, parent: 'software', module: 'software', view: 'dev-reports', note: 'Raccolta del periodo di test: bug, malfunzionamenti, richieste di implementazione ed errori inoltrati dagli utenti (pulsante "Segnala un problema" in sidebar/menu e "Segnala" sui box di errore).' },
       // === SOTTO-CATEGORIA: Area Legale ===
       { id: 'legale', label: 'Area Legale', icon: Scale, module: 'legale', kind: 'group' },
@@ -623,7 +623,7 @@ export function firstAuthorizedHash(profile: Parameters<typeof canView>[0]): str
  * raggiungibili sotto "Altre sezioni" (non si elimina nulla). Ordine = ordine in barra.
  */
 export const PRIMARY_SECTIONS: Record<string, string[]> = {
-  strategico: ['point-of-entry', 'mkt-centro', 'comm-centro', 'amm-centro', 'hr-team'],
+  strategico: [],   // un solo elenco a gruppi (niente doppioni in cima)
   studio: ['prod-progetti', 'comm-sopralluoghi', 'prod-abilitativa', 'comm-preventivi', 'home-agenda'],
   materico: ['home-mie', 'prod-progetti', 'prod-potenziale', 'comm-preventivi', 'comm-clienti', 'home-agenda'],
   unico: ['prod-opportunita', 'prod-progetti', 'comm-preventivi', 'home-agenda'],
