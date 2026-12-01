@@ -300,7 +300,7 @@ const CampaignEditor: React.FC<{
           </div>
         </div>
         {/* Passaggi */}
-        <div className="flex gap-1 px-4 py-2 overflow-x-auto border-b border-[#f0f0f0]">
+        <div className="flex flex-wrap gap-1 px-4 py-2 border-b border-[#f0f0f0]">
           {STEPS.map(({ id, label, icon: Icon }, i) => (
             <button key={id} onClick={() => setStep(id)} className={`inline-flex items-center gap-1.5 text-[12px] font-bold px-3 py-1.5 rounded-full cursor-pointer border-none whitespace-nowrap ${step === id ? 'bg-[#161616] text-white' : 'text-[#6b6b6b] bg-transparent hover:bg-[#f5f5f3]'}`}>
               <span className={`w-4.5 h-4.5 rounded-full text-[10px] flex items-center justify-center ${step === id ? 'bg-white text-[#161616]' : 'bg-[#ececec] text-[#555]'}`}>{i + 1}</span><Icon className="w-3.5 h-3.5" /> {label}

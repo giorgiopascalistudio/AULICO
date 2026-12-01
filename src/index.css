@@ -109,7 +109,7 @@ h1, .m-logo-text {
 
 /* Reset form element properties for beautiful native focus and border structure */
 select,
-input,
+input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=range]):not([type=file]),
 textarea,
 .select,
 .input {
@@ -124,6 +124,41 @@ input:focus,
 textarea:focus {
   border-color: #161616 !important;
   box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.05) !important;
+}
+
+/* Campi disattivati (sola lettura): si devono distinguere da quelli modificabili */
+select:disabled,
+input:disabled:not([type=checkbox]):not([type=radio]):not([type=color]),
+textarea:disabled {
+  background-color: #f7f7f5 !important;
+  color: #4a4a4a !important;
+  border-color: #ececec !important;
+  cursor: default;
+  opacity: 1;
+}
+
+/* Classi comuni dei popup (prima definite solo in alcuni componenti o mai definite) */
+@layer components {
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    padding: 0.62rem 1.15rem;
+    border-radius: 12px;
+    font-size: 13px;
+    font-weight: 700;
+    line-height: 1.2;
+    border: 1px solid transparent;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 0.15s, border-color 0.15s, opacity 0.15s;
+  }
+  .btn:disabled { opacity: 0.4; cursor: default; }
+  .qi { height: 36px; border: 1px solid #e2e2e2; border-radius: 10px; padding: 0 10px; font-size: 12.5px; background: #fff; outline: none; }
+  .qi:focus { border-color: #161616; }
+  textarea.qi { height: auto; padding: 8px 10px; }
+  .qlbl { font-size: 9.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: #9a9a9a; }
 }
 
 /* Custom Download button with elegant black styling (from Uiverse.io) */

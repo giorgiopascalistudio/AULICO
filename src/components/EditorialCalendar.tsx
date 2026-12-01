@@ -272,6 +272,14 @@ export const EditorialCalendar: React.FC<Props> = ({
     extraPlatforms.forEach((pl) => onSave?.({ ...p, id: mkid(), platform: pl, createdAt: Date.now() }));
   };
 
+  // Editor aperto su un contenuto che è stato eliminato (dopo la conferma): si chiude da solo.
+  const existedRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    if (!editing) { existedRef.current = null; return; }
+    const ex = posts.some((x) => x.id === editing.id);
+    if (ex) existedRef.current = editing.id;
+    else if (existedRef.current === editing.id) { existedRef.current = null; setEditing(null); }
+  }, [posts, editing]);
   const dragged = drag ? posts.find((p) => p.id === drag.id) : null;
   const marksByDay = React.useMemo(() => {
     const m: Record<string, string[]> = {};
@@ -482,7 +490,7 @@ export const EditorialCalendar: React.FC<Props> = ({
           onClose={() => setEditing(null)}
           onPersist={persist}
           onDuplicate={(p) => { const c = cloneOf(p); persist(c); setEditing(c); }}
-          onDelete={onDelete ? (id) => { onDelete(id); setEditing(null); } : undefined}
+          onDelete={onDelete ? (id) => onDelete(id) : undefined}
         />
       )}
     </div>
