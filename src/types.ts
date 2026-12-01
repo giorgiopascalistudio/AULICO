@@ -281,6 +281,9 @@ export interface QuoteLine {
   /** Attività che la riga genera nella commessa/in agenda all'accettazione
    *  (es. rilievo laser → "Laser scanner in situ"). Assente = una attività col titolo della riga. */
   tasks?: string[] | null;
+  /** Prezzo di riferimento del listino (Marketing): la riga si ricalcola quando cambiano fascia/dimensione.
+   *  null = prezzo scritto a mano (non si ricalcola). */
+  listBase?: number | null;
 }
 
 /** Scelta del cliente sul preventivo interattivo (scritta dal cliente su
@@ -323,6 +326,9 @@ export interface Quote {
   // Sconto/maggiorazione rapidi % sull'imponibile (PDF MKT Richieste: preventivi Strategico)
   discountPct?: number | null;
   surchargePct?: number | null;
+  /** Listino Marketing: coefficienti di incidenza (fascia cliente × dimensione struttura, vedi mktListino.ts). */
+  mktFascia?: 1 | 2 | 3 | null;
+  mktDimensione?: 'grande' | 'media' | 'piccola' | null;
   // --- Preventivo interattivo nel portale cliente (Centro Commerciale) ---
   clientUid?: string | null;        // account portale del cliente (per la condivisione)
   sharedWithClient?: boolean;       // pubblicato sul portale (snapshot clientQuotes/<uid>/<qid>)
@@ -388,6 +394,9 @@ export interface PriceItem {
   unitPrice: number;         // prezzo unitario di default (imponibile)
   /** Società proprietaria della voce (null = condivisa da tutte, legacy). */
   division?: 'studio' | 'strategico' | 'materico' | 'unico' | 'fantastico' | null;
+  /** Sezione proprietaria dentro la società (es. 'marketing'): OGNI SEZIONE HA IL SUO LISTINO.
+   *  Le voci con area compaiono SOLO in quella sezione; senza area = listino della società. */
+  area?: string | null;
   /** Incremento % del VALORE dell'immobile se la voce viene realizzata (preventivo
    *  interattivo: base "stato dei luoghi" + Σ % voci incluse = valore a fine opera). */
   valuePct?: number | null;

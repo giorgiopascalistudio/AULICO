@@ -143,7 +143,7 @@ export const HOWTO: Record<string, HowTo> = {
   },
   'mkt-calendario': {
     title: 'Calendario editoriale',
-    steps: ['Consulta i contenuti social programmati per questa società. Si gestiscono nel Centro Marketing.'],
+    steps: ['Consulta i contenuti social programmati per questa società. Si gestiscono nell’Area Marketing.'],
   },
   'amm-quadro': {
     title: 'Quadro contabile',
@@ -183,7 +183,7 @@ export const HOWTO: Record<string, HowTo> = {
     ],
   },
   'mkt-centro': {
-    title: 'Centro Marketing',
+    title: 'Area Marketing',
     steps: [
       'In alto la situazione di tutti gli account (società e clienti).',
       'Apri un account per calendario, KPI, spese e report.',

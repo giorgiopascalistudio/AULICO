@@ -9,7 +9,7 @@
  */
 import React from 'react';
 import {
-  Target, Plus, FileText, ShieldCheck, Send, CheckCircle2, XCircle, Archive, ArchiveRestore, X, User,
+  Target, Plus, FileText, ShieldCheck, Send, CheckCircle2, XCircle, Archive, ArchiveRestore, X, User, Pencil, FolderOpen,
 } from 'lucide-react';
 import type { Quote, ClientRecord, QuoteClientChoice } from '../types';
 import { eur } from '../utils';
@@ -33,6 +33,14 @@ interface Props {
   /** Condivide/aggiorna il preventivo sul portale del cliente collegato. */
   onShare?: (q: Quote) => void;
   onOpenEditor?: () => void;
+  /** Apre l'editor sul preventivo (pulsante Modifica sulla card). */
+  onEdit?: (q: Quote) => void;
+  /** Riga di collegamento mostrata sulla card (es. "Pratica: …"). */
+  linkLabel?: (q: Quote) => string | null;
+  title?: string;
+  subtitle?: string;
+  /** Pulsanti extra nella testata (es. Listino). */
+  headerExtra?: React.ReactNode;
 }
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
@@ -43,7 +51,7 @@ const ST: Record<Quote['status'], { label: string; color: string }> = {
   accettato: { label: 'Accettato', color: '#059669' }, rifiutato: { label: 'Rifiutato', color: '#dc2626' },
 };
 
-export const CommercialeView: React.FC<Props> = ({ quotes, socLabel, members = [], clients = {}, choices = {}, canEdit = false, onSetStatus, onArchive, onSaveQuote, onShare, onOpenEditor }) => {
+export const CommercialeView: React.FC<Props> = ({ quotes, socLabel, members = [], clients = {}, choices = {}, canEdit = false, onSetStatus, onArchive, onSaveQuote, onShare, onOpenEditor, onEdit, linkLabel, title, subtitle, headerExtra }) => {
   const [tab, setTab] = React.useState<'tutti' | 'elaborati' | 'accettati' | 'scaduti'>('tutti');
   const [view, setView] = React.useState<'attivi' | 'archiviati'>('attivi');
   const [signing, setSigning] = React.useState<Quote | null>(null);
@@ -69,10 +77,13 @@ export const CommercialeView: React.FC<Props> = ({ quotes, socLabel, members = [
     <div className="flex flex-col gap-5 text-left">
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
-          <h2 className="text-[22px] font-black tracking-tight text-[#161616] inline-flex items-center gap-2"><Target className="w-5.5 h-5.5" /> Preventivi & Contratti {socLabel ? `· ${socLabel}` : ''}</h2>
-          <p className="text-[12.5px] text-[#6b6b6b] font-semibold mt-1">Un'unica pagina: preventivo, firma OTP (vale come contratto), catalogazione e attività al tecnico.</p>
+          <h2 className="text-[22px] font-black tracking-tight text-[#161616] inline-flex items-center gap-2"><Target className="w-5.5 h-5.5" /> {title || 'Preventivi & Contratti'} {socLabel ? `· ${socLabel}` : ''}</h2>
+          <p className="text-[12.5px] text-[#6b6b6b] font-semibold mt-1">{subtitle || "Un'unica pagina: preventivo, firma OTP (vale come contratto), catalogazione e attività al tecnico."}</p>
         </div>
+        <div className="flex items-center gap-2 flex-wrap">
+        {headerExtra}
         {canEdit && onOpenEditor && <button onClick={onOpenEditor} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#161616] hover:bg-black text-white text-[12.5px] font-bold cursor-pointer border-none"><Plus className="w-4 h-4" /> Nuovo preventivo</button>}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
@@ -134,6 +145,9 @@ export const CommercialeView: React.FC<Props> = ({ quotes, socLabel, members = [
                     {canEdit && <button onClick={() => setPrinting(q)} title="Genera documento da modello (carta intestata)" className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#e2e2e2] hover:border-black text-[#161616] text-[11.5px] font-bold cursor-pointer"><FileText className="w-3 h-3" /> Documento</button>}
                   </div>
                 </div>
+                {linkLabel && linkLabel(q) && (
+                  <p className="text-[12px] text-[#555] font-semibold inline-flex items-center gap-1.5 min-w-0"><FolderOpen className="w-3.5 h-3.5 text-[#8f8f8f] shrink-0" /><span className="truncate">{linkLabel(q)}</span></p>
+                )}
                 {/* Tecnico di riferimento */}
                 {members.length > 0 && (
                   <div className="flex items-center gap-2">
@@ -147,6 +161,9 @@ export const CommercialeView: React.FC<Props> = ({ quotes, socLabel, members = [
                 {/* Azioni */}
                 {canEdit && (
                   <div className="flex items-center gap-1.5 flex-wrap pt-1 border-t border-[#f2f2f2]">
+                    {onEdit && q.status !== 'accettato' && (
+                      <button onClick={() => onEdit(q)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-[#e2e2e2] hover:border-black text-[#161616] text-[11.5px] font-bold cursor-pointer"><Pencil className="w-3.5 h-3.5" /> Modifica</button>
+                    )}
                     {onShare && q.status !== 'accettato' && (
                       <button onClick={() => onShare(q)} title="Il cliente lo vede nel suo portale: spunta le voci e il totale si aggiorna in tempo reale" className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-teal-300 text-teal-700 hover:bg-teal-50 text-[11.5px] font-bold cursor-pointer"><Send className="w-3.5 h-3.5" /> {q.sharedWithClient ? 'Aggiorna portale' : 'Invia al portale'}</button>
                     )}

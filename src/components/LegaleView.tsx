@@ -339,7 +339,7 @@ const PrivacyTab: React.FC<{ users: Record<string, UserProfile>; mktAccounts: Mk
         {/* Liberatorie marketing clienti terzi */}
         <div className="bg-white border border-[#e2e2e2] rounded-[20px] p-4">
           <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] mb-2">Liberatorie marketing — clienti terzi</p>
-          {terzi.length === 0 ? <p className="text-[12.5px] text-[#767676] italic">Nessun cliente terzo gestito nel Centro Marketing.</p> : (
+          {terzi.length === 0 ? <p className="text-[12.5px] text-[#767676] italic">Nessun cliente terzo gestito nell'Area Marketing.</p> : (
             <div className="flex flex-col gap-1.5">
               {terzi.map((a) => (
                 <div key={a.id} className="flex items-center justify-between gap-2 text-[12.5px]">
@@ -351,7 +351,7 @@ const PrivacyTab: React.FC<{ users: Record<string, UserProfile>; mktAccounts: Mk
               ))}
             </div>
           )}
-          <p className="text-[11.5px] text-[#767676] font-semibold mt-2">La liberatoria si attiva dalla scheda account nel Centro Marketing.</p>
+          <p className="text-[11.5px] text-[#767676] font-semibold mt-2">La liberatoria si attiva dalla scheda account nell'Area Marketing.</p>
         </div>
 
         {/* Registro consensi GDPR (mktConsents) */}

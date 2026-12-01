@@ -421,7 +421,7 @@ function standardSections(soc: 'studio' | 'unico' | 'materico' | 'fantastico'): 
 
   // ---- MARKETING (consultazione: il piano editoriale è gestito dal Centro Marketing di Strategico) ----
   s.push({ id: 'marketing', label: 'Marketing', icon: Megaphone, module: 'marketing', kind: 'group' });
-  s.push({ id: 'mkt-calendario', label: 'Calendario editoriale', icon: Calendar, parent: 'marketing', module: 'marketing', view: 'editorial', note: 'Piano editoriale della società in sola lettura — la gestione operativa è nel Centro Marketing di Strategico.' });
+  s.push({ id: 'mkt-calendario', label: 'Calendario editoriale', icon: Calendar, parent: 'marketing', module: 'marketing', view: 'editorial', note: 'Piano editoriale della società in sola lettura — la gestione operativa è nell’Area Marketing di Strategico.' });
 
   // ---- CONTABILITÀ & AMMINISTRAZIONE (consultazione: gestione centralizzata nel Centro Direzione di Strategico) ----
   s.push({ id: 'amm', label: 'Contabilità & Amministrazione', icon: DollarSign, module: 'finance', kind: 'group' });
@@ -458,7 +458,7 @@ export const SOCIETY_REGISTRY: SocietyConfig[] = [
       { id: 'hr-registro', label: 'Registro attività', icon: ScrollText, parent: 'hr', shared: true, module: 'registro', legacyRoute: 'registro' },
       // === SOTTO-CATEGORIA: Marketing (Centro Marketing: hub di TUTTI gli account gestiti) ===
       { id: 'marketing', label: 'Marketing', icon: Megaphone, module: 'marketing', kind: 'group' },
-      { id: 'mkt-centro', label: 'Centro Marketing', icon: Megaphone, parent: 'marketing', module: 'marketing', view: 'marketing-hub', note: 'Salute di tutti gli account gestiti (5 società + clienti terzi); ogni account ha il SUO workspace: scheda/liberatoria, calendario editoriale, workflow 9 fasi, KPI, spese & budget, report mensile, eventi & gadget, blog.' },
+      { id: 'mkt-centro', label: 'Area Marketing', icon: Megaphone, parent: 'marketing', module: 'marketing', view: 'marketing-hub', note: 'Salute di tutti gli account gestiti (5 società + clienti terzi); ogni account ha il SUO workspace: scheda/liberatoria, calendario editoriale, workflow 9 fasi, KPI, spese e budget, report mensile, eventi e gadget, blog.' },
       // === SOTTO-CATEGORIA: Commerciale (Centro Commerciale: la parte commerciale di TUTTE le società) ===
       { id: 'commerciale', label: 'Commerciale', icon: Target, module: 'commerciale', kind: 'group' },
       { id: 'comm-proposte', label: 'Proposte', icon: Lightbulb, parent: 'commerciale', module: 'commerciale', view: 'proposte', note: 'Proposte di Strategico ai clienti del gruppo: senza prezzi, accettate dal portale diventano richieste di preventivo.' },

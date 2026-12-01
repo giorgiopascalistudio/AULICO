@@ -23,7 +23,9 @@ import type {
   MktAccount, MktKpiEntry, MktKpiPlatform, MktExpense, MktMonthlyReport,
   EditorialPost, EditorialPhase, SocMktItem, Quote, TrashItem,
   MktContact, MktCantierePhoto, MktOutreach, MktOutreachKind, MktOutreachRecipient,
+  ClientRecord, Project, PriceItem, QuoteClientChoice,
 } from '../types';
+import MktPreventivi from './MktPreventivi';
 import HubCestino from './HubCestino';
 import { PeriodSelect } from './PeriodSelect';
 import { eur, safeUrl } from '../utils';
@@ -136,7 +138,19 @@ interface Props {
   onSaveReport?: (r: MktMonthlyReport) => void;
   onSaveExtra?: (i: SocMktItem) => void;
   onDeleteExtra?: (id: string) => void;
-  // Cestino & Archivio dell'area
+  // Preventivi dell'area (stesso nodo quotes, division strategico)
+  clientsMap?: Record<string, ClientRecord>;
+  allProjects?: Project[];
+  priceList?: PriceItem[];
+  quoteChoices?: Record<string, QuoteClientChoice>;
+  members?: { uid: string; name: string }[];
+  onSaveQuote?: (q: Quote) => void;
+  onSetQuoteStatus?: (id: string, status: Quote['status']) => void;
+  onArchiveQuote?: (id: string, archived: boolean) => void;
+  onShareQuote?: (q: Quote) => void;
+  onSaveClient?: (c: ClientRecord) => void;
+  onSavePriceList?: (arr: PriceItem[]) => void;
+  // Cestino e archivio dell'area
   trash?: TrashItem[];
   onRestoreTrash?: (t: TrashItem) => void;
   onTrashDeleteForever?: (t: TrashItem) => void;
@@ -150,7 +164,7 @@ const WS_TABS: { id: WsTab; label: string; icon: React.ComponentType<{ className
   { id: 'kpi', label: 'KPI', icon: BarChart3 },
   { id: 'spese', label: 'Spese', icon: Wallet },
   { id: 'report', label: 'Report', icon: FileText },
-  { id: 'eventi', label: 'Eventi & gadget', icon: Gift },
+  { id: 'eventi', label: 'Eventi e gadget', icon: Gift },
   { id: 'blog', label: 'Blog', icon: Newspaper },
   { id: 'altro', label: 'Altro', icon: Sparkles },
 ];
@@ -161,17 +175,43 @@ export const MarketingHub: React.FC<Props> = (props) => {
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState<WsTab>('panoramica');
   const [showCestino, setShowCestino] = React.useState(false);
+  const [showPreventivi, setShowPreventivi] = React.useState(false);
   const active = accounts.find((a) => a.id === activeId) || null;
 
   const open = (id: string, t: WsTab = 'panoramica') => { setActiveId(id); setTab(t); };
 
+  if (showPreventivi) {
+    return (
+      <div className="flex flex-col gap-4 text-left">
+        <div className="flex items-center gap-3">
+          <button onClick={() => setShowPreventivi(false)} className="w-9 h-9 rounded-xl border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer" title="Area Marketing"><ArrowLeft className="w-4 h-4" /></button>
+          <span className="text-[12.5px] font-bold text-[#767676]">Area Marketing</span>
+        </div>
+        <MktPreventivi
+          quotes={props.quotes}
+          clients={props.clientsMap || {}}
+          projects={props.allProjects || []}
+          priceList={props.priceList}
+          choices={props.quoteChoices}
+          members={props.members}
+          canEdit={canEdit}
+          onSaveQuote={props.onSaveQuote}
+          onSetStatus={props.onSetQuoteStatus}
+          onArchive={props.onArchiveQuote}
+          onShare={props.onShareQuote}
+          onSaveClient={props.onSaveClient}
+          onSavePriceList={props.onSavePriceList}
+        />
+      </div>
+    );
+  }
   if (showCestino) {
     const accName = (ch: string) => accounts.find((a) => a.id === ch || a.name === ch)?.name || ch;
     return (
       <div className="flex flex-col gap-4 text-left">
         <div className="flex items-center gap-3">
-          <button onClick={() => setShowCestino(false)} className="w-9 h-9 rounded-xl border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer" title="Centro Marketing"><ArrowLeft className="w-4 h-4" /></button>
-          <h2 className="text-[20px] font-black tracking-tight text-[#161616]">Cestino & Archivio · Marketing</h2>
+          <button onClick={() => setShowCestino(false)} className="w-9 h-9 rounded-xl border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer" title="Area Marketing"><ArrowLeft className="w-4 h-4" /></button>
+          <h2 className="text-[20px] font-black tracking-tight text-[#161616]">Cestino e archivio · Marketing</h2>
         </div>
         <HubCestino
           sections={['editorial', 'mkt-account', 'mkt-spesa']}
@@ -203,15 +243,15 @@ export const MarketingHub: React.FC<Props> = (props) => {
       />
     );
   }
-  return <Centro {...props} onOpen={open} color={color} canEdit={canEdit} onOpenCestino={() => setShowCestino(true)} />;
+  return <Centro {...props} onOpen={open} color={color} canEdit={canEdit} onOpenCestino={() => setShowCestino(true)} onOpenPreventivi={() => setShowPreventivi(true)} />;
 };
 
 // ============================================================================
 // LIVELLO 1 — CENTRO MARKETING
 // ============================================================================
-const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOpenCestino?: () => void }> = ({
+const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOpenCestino?: () => void; onOpenPreventivi?: () => void }> = ({
   accounts, posts, expenses, quotes, reports, rubrica, color = '#b45309', canEdit = false,
-  onSaveAccount, onSaveReport, onOpen, onOpenCestino,
+  onSaveAccount, onSaveReport, onOpen, onOpenCestino, onOpenPreventivi,
 }) => {
   const [adding, setAdding] = React.useState(false);
   const [showReport, setShowReport] = React.useState(false);
@@ -251,7 +291,7 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h2 className="text-[22px] font-black tracking-tight text-[#161616] inline-flex items-center gap-2">
-            <Megaphone className="w-5.5 h-5.5 text-[#161616]" /> Centro Marketing
+            <Megaphone className="w-5.5 h-5.5 text-[#161616]" /> Area Marketing
           </h2>
           <p className="text-[12.5px] text-[#6b6b6b] font-semibold mt-1">
             Tutti gli account gestiti da Strategico: società del gruppo + clienti terzi. Ogni account ha il suo workspace.
@@ -260,7 +300,12 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
         <div className="flex items-center gap-2 flex-wrap">
           {onOpenCestino && (
             <button onClick={onOpenCestino} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#e2e2e2] hover:border-[#161616] text-[#161616] text-[12px] font-bold cursor-pointer">
-              <Trash2 className="w-4 h-4" /> Cestino & Archivio
+              <Trash2 className="w-4 h-4" /> Cestino e archivio
+            </button>
+          )}
+          {onOpenPreventivi && (
+            <button onClick={onOpenPreventivi} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#e2e2e2] hover:border-[#161616] text-[#161616] text-[12.5px] font-bold cursor-pointer">
+              <FileText className="w-4 h-4" /> Preventivi{quotes.filter((q) => !q.archived && (q.status === 'elaborato' || q.status === 'in_attesa')).length ? ` · ${quotes.filter((q) => !q.archived && (q.status === 'elaborato' || q.status === 'in_attesa')).length}` : ''}
             </button>
           )}
           <button onClick={() => setShowReport(true)} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white border border-[#e2e2e2] hover:border-[#161616] text-[#161616] text-[12.5px] font-bold cursor-pointer">
@@ -449,7 +494,7 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
       {/* Header workspace */}
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div className="flex items-center gap-3 min-w-0">
-          <button onClick={onBack} className="w-9 h-9 rounded-xl border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer shrink-0" title="Centro Marketing">
+          <button onClick={onBack} className="w-9 h-9 rounded-xl border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer shrink-0" title="Area Marketing">
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div className="min-w-0">

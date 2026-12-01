@@ -13,7 +13,7 @@
 import React from 'react';
 import {
   CalendarDays, ChevronLeft, ChevronRight, Plus, X, Trash2, Image as ImageIcon,
-  Video, Layers, UploadCloud, Link2, FolderInput, Hash, ArrowLeft, ArrowRight,
+  Video, Layers, UploadCloud, Link2, FolderInput, Hash, ArrowLeft, ArrowRight, Copy, Check,
 } from 'lucide-react';
 import type { EditorialPost, EditorialMedia, EditorialStatus, EditorialPhase } from '../types';
 import { safeUrl } from '../utils';
@@ -115,6 +115,24 @@ async function filesToMedia(files: File[]): Promise<{ media: EditorialMedia[]; s
   return { media, skipped };
 }
 
+/** Contenuto testuale/visivo presente? (un post vuoto non si salva). */
+const hasContent = (p: EditorialPost) =>
+  !!((p.topic || '').trim() || (p.caption || '').trim() || (p.hashtags || '').trim() || (p.notes || '').trim() || (p.media || []).length);
+
+/** Copia di un post (nuovo id, workflow ripartito da Ideazione). */
+const cloneOf = (p: EditorialPost, dateISO = p.dateISO): EditorialPost => ({
+  ...p,
+  id: mkid(),
+  dateISO,
+  topic: `${(p.topic || p.caption || 'Contenuto').slice(0, 60)} (copia)`,
+  workflow: { ideazione: true },
+  status: 'idea',
+  createdAt: Date.now(),
+  updatedAt: Date.now(),
+});
+
+const isCopyKey = (e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.altKey || e.ctrlKey || e.metaKey;
+
 export const EditorialCalendar: React.FC<Props> = ({
   posts, channels, color = '#b45309', canEdit = false, initialChannel = 'Tutti', lockChannel = false, importProjects = [], onSave, onDelete,
 }) => {
@@ -123,7 +141,75 @@ export const EditorialCalendar: React.FC<Props> = ({
   const [cursor, setCursor] = React.useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [editing, setEditing] = React.useState<EditorialPost | null>(null);
   const [openDay, setOpenDay] = React.useState<string | null>(null); // pannello-giorno: tutti i contenuti del giorno
-  const [dragId, setDragId] = React.useState<string | null>(null);
+
+  // ── Trascinamento post (mouse + touch): pointer events, non HTML5 drag (che sul tablet non va).
+  //    Mouse: parte dopo 6px. Touch: pressione lunga 350ms. Alt/Ctrl al rilascio = copia.
+  const [drag, setDrag] = React.useState<{ id: string; x: number; y: number; over: string | null; copy: boolean } | null>(null);
+  const pend = React.useRef<{ id: string; x0: number; y0: number; touch: boolean; timer: number | null; active: boolean } | null>(null);
+  const suppressClick = React.useRef(false);
+  const postsRef = React.useRef(posts);
+  postsRef.current = posts;
+  const onSaveRef = React.useRef(onSave);
+  onSaveRef.current = onSave;
+
+  const dayAt = (x: number, y: number) =>
+    (document.elementFromPoint(x, y) as HTMLElement | null)?.closest('[data-day]')?.getAttribute('data-day') || null;
+
+  const startPointer = (e: React.PointerEvent, p: EditorialPost) => {
+    if (!canEdit || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    const touch = e.pointerType !== 'mouse';
+    const pd = { id: p.id, x0: e.clientX, y0: e.clientY, touch, timer: null as number | null, active: false };
+    pend.current = pd;
+    if (touch) {
+      pd.timer = window.setTimeout(() => {
+        if (pend.current !== pd) return;
+        pd.active = true;
+        setDrag({ id: p.id, x: pd.x0, y: pd.y0, over: p.dateISO, copy: false });
+        try { navigator.vibrate?.(15); } catch { /* opzionale */ }
+      }, 350);
+    }
+  };
+
+  React.useEffect(() => {
+    const move = (e: PointerEvent) => {
+      const pd = pend.current; if (!pd) return;
+      if (!pd.active) {
+        const dist = Math.hypot(e.clientX - pd.x0, e.clientY - pd.y0);
+        if (pd.touch) { if (dist > 10) { if (pd.timer) clearTimeout(pd.timer); pend.current = null; } return; }
+        if (dist < 6) return;
+        pd.active = true;
+      }
+      setDrag({ id: pd.id, x: e.clientX, y: e.clientY, over: dayAt(e.clientX, e.clientY), copy: isCopyKey(e) });
+    };
+    const end = (e: PointerEvent, drop: boolean) => {
+      const pd = pend.current; pend.current = null;
+      if (!pd) return;
+      if (pd.timer) clearTimeout(pd.timer);
+      if (!pd.active) return;
+      setDrag(null);
+      suppressClick.current = true;
+      window.setTimeout(() => { suppressClick.current = false; }, 80);
+      if (!drop) return;
+      const over = dayAt(e.clientX, e.clientY);
+      const p = postsRef.current.find((x) => x.id === pd.id);
+      if (!p || !over) return;
+      if (isCopyKey(e)) onSaveRef.current?.(cloneOf(p, over));
+      else if (over !== p.dateISO) onSaveRef.current?.({ ...p, dateISO: over, updatedAt: Date.now() });
+    };
+    const up = (e: PointerEvent) => end(e, true);
+    const cancel = (e: PointerEvent) => end(e, false);
+    const tm = (e: TouchEvent) => { if (pend.current?.active) e.preventDefault(); };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('touchmove', tm, { passive: false });
+    return () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('touchmove', tm);
+    };
+  }, []);
 
   // Canale di un post (per badge nella vista "Tutti"): match per key o label legacy.
   const channelOf = React.useCallback(
@@ -168,21 +254,24 @@ export const EditorialCalendar: React.FC<Props> = ({
   const monthLabel = cursor.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
   const tISO = todayISO();
 
+  // Drop di FILE dal computer su un giorno → nuovo contenuto con quelle immagini.
   const onDropDay = async (e: React.DragEvent, dateISO: string) => {
     if (!canEdit) return;
     e.preventDefault();
     const files = Array.from(e.dataTransfer.files || []);
-    if (files.length) {
-      const { media } = await filesToMedia(files);
-      setEditing(blank(dateISO, media));
-      return;
-    }
-    if (dragId) {
-      const p = posts.find((x) => x.id === dragId);
-      if (p && p.dateISO !== dateISO) onSave?.({ ...p, dateISO, updatedAt: Date.now() });
-      setDragId(null);
-    }
+    if (!files.length) return;
+    const { media } = await filesToMedia(files);
+    setEditing(blank(dateISO, media));
   };
+
+  const persist = (p: EditorialPost, extraPlatforms: string[] = []) => {
+    onSave?.(p);
+    // Stesso contenuto su più piattaforme: una scheda per piattaforma (KPI, workflow e
+    // report restano per-piattaforma).
+    extraPlatforms.forEach((pl) => onSave?.({ ...p, id: mkid(), platform: pl, createdAt: Date.now() }));
+  };
+
+  const dragged = drag ? posts.find((p) => p.id === drag.id) : null;
 
   return (
     <div className="flex flex-col gap-4 text-left">
@@ -194,8 +283,8 @@ export const EditorialCalendar: React.FC<Props> = ({
           </h2>
           <p className="text-[12.5px] text-[#6b6b6b] font-semibold mt-1">
             {canEdit
-              ? 'Anteprima di pubblicazione per canale · trascina immagini o post tra i giorni · click sul giorno per vedere e aggiungere contenuti.'
-              : 'Anteprima di pubblicazione per canale · sola consultazione, click sul giorno per il dettaglio.'}
+              ? 'Trascina un post per spostarlo (Alt/Ctrl per copiarlo · su tablet tieni premuto) · trascina immagini su un giorno per creare un post.'
+              : 'Sola consultazione · click sul giorno per il dettaglio.'}
           </p>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
@@ -239,13 +328,15 @@ export const EditorialCalendar: React.FC<Props> = ({
             const inMonth = d.getMonth() === cursor.getMonth();
             const isToday = dISO === tISO;
             const dayPosts = byDay[dISO] || [];
+            const isOver = !!drag && drag.over === dISO;
             return (
               <div
                 key={i}
+                data-day={dISO}
                 onDragOver={(e) => { if (canEdit) e.preventDefault(); }}
                 onDrop={(e) => onDropDay(e, dISO)}
-                onClick={() => setOpenDay(dISO)}
-                className={`min-h-[104px] border-b border-r border-[#f0f0f0] p-1.5 flex flex-col gap-1 ${inMonth ? 'bg-white' : 'bg-[#fafafa]'} cursor-pointer hover:bg-[#faf9f7] ${(i + 1) % 7 === 0 ? 'border-r-0' : ''}`}
+                onClick={() => { if (!suppressClick.current) setOpenDay(dISO); }}
+                className={`min-h-[104px] border-b border-r border-[#f0f0f0] p-1.5 flex flex-col gap-1 ${isOver ? 'bg-[#f1f0ec] ring-2 ring-inset ring-[#161616]' : inMonth ? 'bg-white' : 'bg-[#fafafa]'} cursor-pointer hover:bg-[#faf9f7] ${(i + 1) % 7 === 0 ? 'border-r-0' : ''}`}
               >
                 <div className="flex items-center justify-between">
                   <span className={`text-[12px] font-bold w-5 h-5 flex items-center justify-center rounded-full ${isToday ? 'bg-[#161616] text-white' : inMonth ? 'text-[#555]' : 'text-[#c0c0c0]'}`}>{d.getDate()}</span>
@@ -253,7 +344,15 @@ export const EditorialCalendar: React.FC<Props> = ({
                 </div>
                 <div className="flex flex-col gap-1">
                   {dayPosts.slice(0, 3).map((p) => (
-                    <PostChip key={p.id} post={p} canEdit={canEdit} channel={channel === 'Tutti' ? channelOf(p) : null} onOpen={(e) => { e.stopPropagation(); setEditing(p); }} onDragStart={() => setDragId(p.id)} />
+                    <PostChip
+                      key={p.id}
+                      post={p}
+                      canEdit={canEdit}
+                      dragging={drag?.id === p.id}
+                      channel={channel === 'Tutti' ? channelOf(p) : null}
+                      onOpen={(e) => { e.stopPropagation(); if (!suppressClick.current) setEditing(p); }}
+                      onPointerDown={(e) => startPointer(e, p)}
+                    />
                   ))}
                   {dayPosts.length > 3 && (
                     <button onClick={(e) => { e.stopPropagation(); setOpenDay(dISO); }} className="text-[11px] text-[#4338ca] font-bold pl-1 text-left cursor-pointer bg-transparent border-none hover:underline">
@@ -271,6 +370,13 @@ export const EditorialCalendar: React.FC<Props> = ({
       <div className="flex items-center gap-3 flex-wrap">
         {STATUS.map((s) => <span key={s.id} className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#6b6b6b]"><span className="w-2.5 h-2.5 rounded-full" style={{ background: s.color }} />{s.label}</span>)}
       </div>
+
+      {/* Fantasma del post trascinato */}
+      {drag && dragged && (
+        <div className="fixed z-[250] pointer-events-none -translate-x-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-[#161616] text-white text-[11.5px] font-bold shadow-xl max-w-[180px] truncate" style={{ left: drag.x, top: drag.y }}>
+          {drag.copy ? '+ Copia: ' : ''}{dragged.topic || dragged.caption || 'Contenuto'}
+        </div>
+      )}
 
       {/* PANNELLO-GIORNO — tutti i contenuti del giorno (anche oltre i 3 in cella) + aggiungi */}
       {openDay && !editing && (
@@ -290,23 +396,30 @@ export const EditorialCalendar: React.FC<Props> = ({
                 const cover = (p.media || []).find((m) => m.type === 'image');
                 const hasVid = (p.media || []).some((m) => m.type === 'video');
                 return (
-                  <button key={p.id} onClick={() => setEditing(p)} className="text-left flex items-stretch gap-0 rounded-xl overflow-hidden border border-[#e6e6e6] bg-white hover:border-[#c0c0c0] cursor-pointer p-0">
-                    <span className="w-1.5 shrink-0" style={{ background: st.color }} />
-                    {cover ? (
-                      <img src={imgSrc(cover.url)} alt="" className="w-14 h-14 object-cover shrink-0 bg-[#f0f0f0]" />
-                    ) : hasVid ? (
-                      <span className="w-14 h-14 shrink-0 bg-[#f5f5f3] flex items-center justify-center text-[#9a9a9a]"><Video className="w-5 h-5" /></span>
-                    ) : null}
-                    <span className="min-w-0 flex-1 px-2.5 py-1.5 flex flex-col justify-center">
-                      <b className="text-[12.5px] text-[#161616] truncate">{p.topic || p.caption || 'Senza titolo'}</b>
-                      <span className="text-[11.5px] text-[#767676] truncate">{[p.time, p.platform, st.label].filter(Boolean).join(' · ')}</span>
-                      {ch && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6b6b6b] mt-0.5">
-                          <span className="w-2 h-2 rounded-full shrink-0" style={{ background: ch.color || '#8a8a8a' }} /> {ch.label}
-                        </span>
-                      )}
-                    </span>
-                  </button>
+                  <div key={p.id} className="flex items-stretch rounded-xl overflow-hidden border border-[#e6e6e6] bg-white hover:border-[#c0c0c0]">
+                    <button onClick={() => setEditing(p)} className="text-left flex items-stretch gap-0 flex-1 min-w-0 cursor-pointer p-0 bg-transparent border-none">
+                      <span className="w-1.5 shrink-0" style={{ background: st.color }} />
+                      {cover ? (
+                        <img src={imgSrc(cover.url)} alt="" draggable={false} className="w-14 h-14 object-cover shrink-0 bg-[#f0f0f0]" />
+                      ) : hasVid ? (
+                        <span className="w-14 h-14 shrink-0 bg-[#f5f5f3] flex items-center justify-center text-[#9a9a9a]"><Video className="w-5 h-5" /></span>
+                      ) : null}
+                      <span className="min-w-0 flex-1 px-2.5 py-1.5 flex flex-col justify-center">
+                        <b className="text-[12.5px] text-[#161616] truncate">{p.topic || p.caption || 'Senza titolo'}</b>
+                        <span className="text-[11.5px] text-[#767676] truncate">{[p.time, p.platform, st.label].filter(Boolean).join(' · ')}</span>
+                        {ch && (
+                          <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#6b6b6b] mt-0.5">
+                            <span className="w-2 h-2 rounded-full shrink-0" style={{ background: ch.color || '#8a8a8a' }} /> {ch.label}
+                          </span>
+                        )}
+                      </span>
+                    </button>
+                    {canEdit && (
+                      <button onClick={() => { const c = cloneOf(p); persist(c); setEditing(c); }} title="Duplica" className="px-2.5 text-[#767676] hover:text-[#161616] hover:bg-[#f5f5f3] cursor-pointer bg-transparent border-none border-l border-[#f0f0f0]">
+                        <Copy className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 );
               })}
               {(byDay[openDay] || []).length === 0 && (
@@ -329,16 +442,11 @@ export const EditorialCalendar: React.FC<Props> = ({
           channels={channels}
           canEdit={canEdit}
           lockChannel={lockChannel}
-          isNew={!posts.some((x) => x.id === editing.id)}
+          exists={posts.some((x) => x.id === editing.id)}
           importProjects={importProjects}
           onClose={() => setEditing(null)}
-          onSave={(p, extraPlatforms) => {
-            onSave?.(p);
-            // Stesso contenuto su più piattaforme: una scheda per piattaforma (KPI, workflow e
-            // report restano per-piattaforma), create insieme con un solo salvataggio.
-            (extraPlatforms || []).forEach((pl) => onSave?.({ ...p, id: mkid(), platform: pl, createdAt: Date.now() }));
-            setEditing(null);
-          }}
+          onPersist={persist}
+          onDuplicate={(p) => { const c = cloneOf(p); persist(c); setEditing(c); }}
           onDelete={onDelete ? (id) => { onDelete(id); setEditing(null); } : undefined}
         />
       )}
@@ -347,24 +455,28 @@ export const EditorialCalendar: React.FC<Props> = ({
 };
 
 /** Mini-card di un contenuto dentro la cella-giorno (con badge canale nella vista "Tutti"). */
-const PostChip: React.FC<{ post: EditorialPost; canEdit: boolean; channel?: EditorialChannel | null; onOpen: (e: React.MouseEvent) => void; onDragStart: () => void }> = ({ post, canEdit, channel, onOpen, onDragStart }) => {
+const PostChip: React.FC<{
+  post: EditorialPost; canEdit: boolean; dragging?: boolean; channel?: EditorialChannel | null;
+  onOpen: (e: React.MouseEvent) => void; onPointerDown: (e: React.PointerEvent) => void;
+}> = ({ post, canEdit, dragging, channel, onOpen, onPointerDown }) => {
   const st = statusOf(post.status);
   const media = post.media || [];
   const cover = media.find((m) => m.type === 'image');
   const hasVideo = media.some((m) => m.type === 'video');
   return (
     <div
-      draggable={canEdit}
-      onDragStart={onDragStart}
+      onPointerDown={onPointerDown}
       onClick={onOpen}
-      className="group relative rounded-lg overflow-hidden border border-[#e8e8e8] bg-white hover:border-[#cfcfcf] shadow-3xs cursor-pointer"
+      onContextMenu={(e) => { if (canEdit) e.preventDefault(); }}
+      style={{ WebkitTouchCallout: 'none' } as React.CSSProperties}
+      className={`group relative rounded-lg overflow-hidden border border-[#e8e8e8] bg-white hover:border-[#cfcfcf] shadow-3xs ${canEdit ? 'cursor-grab' : 'cursor-pointer'} ${dragging ? 'opacity-40' : ''}`}
       title={`${post.topic || post.caption || 'Contenuto'}${channel ? ` — ${channel.label}` : ''}`}
     >
       <div className="flex items-stretch">
         <span className="w-1 shrink-0" style={{ background: st.color }} />
         {cover ? (
           <div className="relative w-9 h-9 shrink-0 bg-[#f0f0f0]">
-            <img src={imgSrc(cover.url)} alt="" className="w-full h-full object-cover" />
+            <img src={imgSrc(cover.url)} alt="" draggable={false} className="w-full h-full object-cover" />
             {media.length > 1 && <span className="absolute top-0.5 right-0.5 bg-black/70 text-white text-[8px] font-bold px-1 rounded inline-flex items-center gap-0.5"><Layers className="w-2 h-2" />{media.length}</span>}
           </div>
         ) : hasVideo ? (
@@ -382,47 +494,87 @@ const PostChip: React.FC<{ post: EditorialPost; canEdit: boolean; channel?: Edit
   );
 };
 
-/** Editor del contenuto + gestore media (upload/link/import da pratica). */
+/**
+ * Editor del contenuto. SI SALVA DA SOLO (bug riunione 30/11: chiudendo con la X il post
+ * si perdeva): autosave dopo 1,2s di pausa + salvataggio alla chiusura (X, click fuori, Esc).
+ * Un post completamente vuoto non viene salvato.
+ */
 const PostEditor: React.FC<{
   post: EditorialPost;
   channels: EditorialChannel[];
   canEdit: boolean;
   lockChannel?: boolean;
-  isNew?: boolean;
+  exists: boolean;
   importProjects: EditorialImportProject[];
   onClose: () => void;
-  onSave: (p: EditorialPost, extraPlatforms?: string[]) => void;
+  onPersist: (p: EditorialPost, extraPlatforms?: string[]) => void;
+  onDuplicate: (p: EditorialPost) => void;
   onDelete?: (id: string) => void;
-}> = ({ post, channels, canEdit, lockChannel = false, isNew = false, importProjects, onClose, onSave, onDelete }) => {
+}> = ({ post, channels, canEdit, lockChannel = false, exists, importProjects, onClose, onPersist, onDuplicate, onDelete }) => {
   // Normalizza il canale legacy (label) alla key dell'account.
   const normCh = channels.find((c) => c.key === post.channel)?.key
     || channels.find((c) => c.label === post.channel)?.key
     || post.channel;
   const [d, setD] = React.useState<EditorialPost>({ ...post, channel: normCh, media: post.media || [] });
+  const [wasNew] = React.useState(!exists);
+  const set = (c: Partial<EditorialPost>) => setD((p) => ({ ...p, ...c }));
   const togglePhase = (ph: EditorialPhase) => {
     const wf = { ...(d.workflow || {}), [ph]: !(d.workflow || {})[ph] };
     setD((p) => ({ ...p, workflow: wf, status: deriveStatus(wf) }));
   };
+  // Piattaforme: SEMPRE multiple (anche in modifica). La prima resta su questo post,
+  // le altre diventano copie alla chiusura.
+  const [platforms, setPlatforms] = React.useState<string[]>(post.platform ? [post.platform] : []);
+  const togglePlatform = (pl: string) => setPlatforms((cur) => (cur.includes(pl) ? cur.filter((x) => x !== pl) : [...cur, pl]));
+
   const [importing, setImporting] = React.useState(false);
   const [linkVal, setLinkVal] = React.useState('');
   const [dropActive, setDropActive] = React.useState(false);
   const fileRef = React.useRef<HTMLInputElement>(null);
-  const set = (c: Partial<EditorialPost>) => setD((p) => ({ ...p, ...c }));
-  // Nuovo contenuto: si possono scegliere PIÙ piattaforme (richiesta Rosa, 7 ago).
-  const [platforms, setPlatforms] = React.useState<string[]>(post.platform ? [post.platform] : []);
-  const togglePlatform = (pl: string) => setPlatforms((cur) => {
-    const next = cur.includes(pl) ? cur.filter((x) => x !== pl) : [...cur, pl];
-    set({ platform: next[0] || null });
-    return next;
-  });
   const inp = 'w-full px-3 py-2 rounded-lg border border-[#e2e2e2] text-[13px] outline-none focus:border-[#161616] bg-white disabled:bg-[#f7f7f5]';
+  const lbl = 'text-[11px] font-bold uppercase tracking-wider text-[#767676]';
   const media = d.media || [];
   const isCarousel = media.length > 1;
+
+  // ── Salvataggio automatico
+  const build = (): EditorialPost => ({ ...d, platform: platforms[0] || d.platform || null, topic: (d.topic || '').trim() || null });
+  const sigOf = (p: EditorialPost) => JSON.stringify({ ...p, updatedAt: 0 });
+  const lastSig = React.useRef<string>(exists ? sigOf({ ...post, channel: normCh, media: post.media || [] }) : '');
+  const [savedAt, setSavedAt] = React.useState<number | null>(null);
+  const persist = (final: boolean): EditorialPost | null => {
+    if (!canEdit) return null;
+    const out = build();
+    if (!hasContent(out)) return null;
+    const extras = final ? platforms.filter((pl) => pl !== out.platform) : [];
+    const sig = sigOf(out);
+    if (sig !== lastSig.current || extras.length) {
+      onPersist({ ...out, updatedAt: Date.now() }, extras);
+      lastSig.current = sig;
+      setSavedAt(Date.now());
+    }
+    return out;
+  };
+  const persistRef = React.useRef(persist);
+  persistRef.current = persist;
+  React.useEffect(() => {
+    if (!canEdit) return;
+    const t = window.setTimeout(() => persistRef.current(false), 1200);
+    return () => window.clearTimeout(t);
+  }, [d, platforms, canEdit]);
+  const close = () => { persistRef.current(true); onClose(); };
+  const closeRef = React.useRef(close);
+  closeRef.current = close;
+  React.useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape') closeRef.current(); };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+  const duplicate = () => { const out = persist(true); if (out) onDuplicate(out); };
 
   const addFiles = async (files: File[]) => {
     if (!files.length) return;
     const { media: nm } = await filesToMedia(files);
-    if (nm.length) set({ media: [...media, ...nm] });
+    if (nm.length) setD((p) => ({ ...p, media: [...(p.media || []), ...nm] }));
   };
   const addLink = () => {
     const u = linkVal.trim();
@@ -444,17 +596,47 @@ const PostEditor: React.FC<{
     const arr = media.slice();[arr[i], arr[j]] = [arr[j], arr[i]]; set({ media: arr });
   };
 
+  const st = statusOf(d.status);
+  const extraCount = platforms.filter((pl) => pl !== (platforms[0] || d.platform)).length;
+
   return (
-    <div className="fixed inset-0 z-[200] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+    <div className="fixed inset-0 z-[200] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={close}>
       <div className="bg-white rounded-[24px] w-full max-w-2xl max-h-[92vh] overflow-y-auto p-5 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-[16px] font-extrabold text-[#161616] inline-flex items-center gap-2">
-            <CalendarDays className="w-4.5 h-4.5" /> {post.topic || post.caption ? 'Modifica contenuto' : 'Nuovo contenuto'}
+        {/* Testata: titolo, stato, salvataggio, azioni */}
+        <div className="flex items-center justify-between mb-3 gap-2">
+          <h3 className="text-[16px] font-extrabold text-[#161616] inline-flex items-center gap-2 flex-wrap">
+            <CalendarDays className="w-4.5 h-4.5" /> {wasNew ? 'Nuovo contenuto' : 'Modifica contenuto'}
+            <span className="inline-flex items-center gap-1 text-[11px] font-bold px-2 py-0.5 rounded-full bg-[#f1f1f1] text-[#555]"><span className="w-2 h-2 rounded-full" style={{ background: st.color }} />{st.label}</span>
             {isCarousel && <span className="text-[11px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 inline-flex items-center gap-1"><Layers className="w-3 h-3" /> Carosello · {media.length}</span>}
           </h3>
-          <div className="flex items-center gap-1">
-            {canEdit && (post.topic || post.caption) && onDelete && <button onClick={() => onDelete(d.id)} className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500 cursor-pointer bg-transparent border-none"><Trash2 className="w-4 h-4" /></button>}
-            <button onClick={onClose} className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-500 cursor-pointer bg-transparent border-none"><X className="w-4 h-4" /></button>
+          <div className="flex items-center gap-1 shrink-0">
+            {canEdit && savedAt && <span className="text-[11px] font-semibold text-emerald-700 inline-flex items-center gap-1 mr-1"><Check className="w-3.5 h-3.5" /> Salvato</span>}
+            {canEdit && hasContent(d) && <button onClick={duplicate} title="Duplica" className="p-1.5 rounded-lg hover:bg-gray-100 text-[#555] cursor-pointer bg-transparent border-none"><Copy className="w-4 h-4" /></button>}
+            {canEdit && exists && onDelete && <button onClick={() => onDelete(d.id)} title="Elimina" className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500 cursor-pointer bg-transparent border-none"><Trash2 className="w-4 h-4" /></button>}
+            <button onClick={close} title="Chiudi (si salva da solo)" className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-500 cursor-pointer bg-transparent border-none"><X className="w-4 h-4" /></button>
+          </div>
+        </div>
+
+        {/* QUANDO E DOVE — account, data, ora, piattaforme */}
+        <div className="grid grid-cols-1 sm:grid-cols-[2fr_1.3fr_1fr] gap-2.5">
+          <label className="flex flex-col gap-1"><span className={lbl}>Account</span>
+            <select disabled={!canEdit || lockChannel} value={d.channel} onChange={(e) => set({ channel: e.target.value })} className={inp}>
+              {!channels.some((c) => c.key === d.channel) && <option value={d.channel}>{d.channel}</option>}
+              {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1"><span className={lbl}>Data</span>
+            <input disabled={!canEdit} type="date" value={d.dateISO} onChange={(e) => set({ dateISO: e.target.value })} className={inp} /></label>
+          <label className="flex flex-col gap-1"><span className={lbl}>Ora</span>
+            <input disabled={!canEdit} type="time" value={d.time || ''} onChange={(e) => set({ time: e.target.value || null })} className={inp} /></label>
+        </div>
+        <div className="flex flex-col gap-1 mt-2.5">
+          <span className={lbl}>Piattaforme <span className="normal-case font-semibold">{extraCount > 0 ? `· alla chiusura si crea una copia per ${extraCount === 1 ? "l'altra" : `le altre ${extraCount}`}` : '(anche più di una)'}</span></span>
+          <div className="flex flex-wrap gap-1">
+            {PLATFORMS.map((p) => (
+              <button key={p} type="button" disabled={!canEdit} onClick={() => togglePlatform(p)}
+                className={`px-2.5 py-1 rounded-lg text-[12px] font-bold border cursor-pointer disabled:cursor-default ${platforms.includes(p) ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white text-[#555] border-[#e2e2e2]'}`}>{p}</button>
+            ))}
           </div>
         </div>
 
@@ -463,14 +645,14 @@ const PostEditor: React.FC<{
           onDragOver={(e) => { if (canEdit) { e.preventDefault(); setDropActive(true); } }}
           onDragLeave={() => setDropActive(false)}
           onDrop={(e) => { e.preventDefault(); setDropActive(false); if (canEdit) addFiles(Array.from(e.dataTransfer.files || [])); }}
-          className={`rounded-[16px] border-2 border-dashed p-3 mb-3 transition-colors ${dropActive ? 'border-[#161616] bg-[#f5f5f3]' : 'border-[#e2e2e2] bg-[#fafafa]'}`}
+          className={`rounded-[16px] border-2 border-dashed p-3 mt-3 transition-colors ${dropActive ? 'border-[#161616] bg-[#f5f5f3]' : 'border-[#e2e2e2] bg-[#fafafa]'}`}
         >
           {media.length > 0 ? (
             <div className="grid grid-cols-4 sm:grid-cols-5 gap-2 mb-2">
               {media.map((m, idx) => (
                 <div key={m.id} className="relative group aspect-square rounded-lg overflow-hidden border border-[#e6e6e6] bg-[#f0f0f0]">
                   {m.type === 'image' && imgSrc(m.url) ? (
-                    <img src={imgSrc(m.url)} alt={m.name || ''} className="w-full h-full object-cover" />
+                    <img src={imgSrc(m.url)} alt={m.name || ''} draggable={false} className="w-full h-full object-cover" />
                   ) : (
                     <div className="w-full h-full flex flex-col items-center justify-center text-[#767676] gap-1"><Video className="w-5 h-5" /><span className="text-[8px] px-1 text-center truncate w-full">{m.name || 'video'}</span></div>
                   )}
@@ -487,10 +669,10 @@ const PostEditor: React.FC<{
               ))}
             </div>
           ) : (
-            <div className="text-center py-3 text-[#767676]"><UploadCloud className="w-7 h-7 mx-auto mb-1 opacity-50" /><p className="text-[12px] font-semibold text-[#6b6b6b]">Contenuto visivo <span className="text-[#8f8f8f]">(facoltativo)</span></p><p className="text-[11.5px]">Trascina immagini o usa i pulsanti — oppure salva solo testo (idea/bozza). Più immagini = carosello · video via link.</p></div>
+            <p className="text-[12px] text-[#767676] font-semibold mb-1.5 inline-flex items-center gap-1.5"><UploadCloud className="w-4 h-4 opacity-60" /> Immagini o video <span className="font-normal">(facoltativi) — trascinali qui · più immagini = carosello</span></p>
           )}
           {canEdit && (
-            <div className="flex items-center gap-2 flex-wrap mt-1">
+            <div className="flex items-center gap-2 flex-wrap">
               <button onClick={() => fileRef.current?.click()} className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-[#161616] hover:bg-black text-white text-[11.5px] font-bold cursor-pointer border-none"><UploadCloud className="w-3.5 h-3.5" /> Dal dispositivo</button>
               <input ref={fileRef} type="file" accept="image/*" multiple className="hidden" onChange={(e) => { addFiles(Array.from(e.target.files || [])); e.currentTarget.value = ''; }} />
               <div className="inline-flex items-center gap-1 bg-white border border-[#e2e2e2] rounded-lg px-1.5 py-1">
@@ -529,47 +711,23 @@ const PostEditor: React.FC<{
           )}
         </div>
 
-        {/* CAMPI */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <label className="flex flex-col gap-1"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676]">Canale / account</span>
-            <select disabled={!canEdit || lockChannel} value={d.channel} onChange={(e) => set({ channel: e.target.value })} className={inp}>
-              {!channels.some((c) => c.key === d.channel) && <option value={d.channel}>{d.channel}</option>}
-              {channels.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
-            </select>
-          </label>
-          {isNew ? (
-            <div className="flex flex-col gap-1"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676]">Piattaforme <span className="normal-case font-semibold">(anche più di una)</span></span>
-              <div className="flex flex-wrap gap-1">
-                {PLATFORMS.map((p) => (
-                  <button key={p} type="button" disabled={!canEdit} onClick={() => togglePlatform(p)}
-                    className={`px-2 py-1 rounded-lg text-[12px] font-bold border cursor-pointer ${platforms.includes(p) ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white text-[#555] border-[#e2e2e2]'}`}>{p}</button>
-                ))}
-              </div>
-            </div>
-          ) : (
-          <label className="flex flex-col gap-1"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676]">Piattaforma</span>
-            <select disabled={!canEdit} value={d.platform || ''} onChange={(e) => set({ platform: e.target.value || null })} className={inp}><option value="">—</option>{PLATFORMS.map((p) => <option key={p} value={p}>{p}</option>)}</select>
-          </label>
-          )}
-          <label className="flex flex-col gap-1"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676]">Data</span>
-            <input disabled={!canEdit} type="date" value={d.dateISO} onChange={(e) => set({ dateISO: e.target.value })} className={inp} /></label>
-          <label className="flex flex-col gap-1"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676]">Ora</span>
-            <input disabled={!canEdit} type="time" value={d.time || ''} onChange={(e) => set({ time: e.target.value || null })} className={inp} /></label>
-          <label className="flex flex-col gap-1 col-span-2"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676]">Argomento</span>
-            <input disabled={!canEdit} value={d.topic || ''} onChange={(e) => set({ topic: e.target.value || null })} placeholder="Es. Trullo restaurato, dettaglio…" className={inp} /></label>
-          <label className="flex flex-col gap-1"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676]">Stato</span>
-            <select disabled={!canEdit} value={d.status} onChange={(e) => set({ status: e.target.value as EditorialStatus })} className={inp}>{STATUS.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}</select></label>
-          <label className="flex flex-col gap-1"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676] inline-flex items-center gap-1"><Hash className="w-3 h-3" /> Hashtag</span>
-            <input disabled={!canEdit} value={d.hashtags || ''} onChange={(e) => set({ hashtags: e.target.value || null })} placeholder="#onirico #puglia" className={inp} /></label>
-          <label className="flex flex-col gap-1 col-span-2"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676]">Caption</span>
+        {/* TESTI */}
+        <div className="flex flex-col gap-2.5 mt-3">
+          <label className="flex flex-col gap-1"><span className={lbl}>Argomento</span>
+            <input disabled={!canEdit} value={d.topic || ''} onChange={(e) => set({ topic: e.target.value })} placeholder="Es. Trullo restaurato, dettaglio…" className={inp} /></label>
+          <label className="flex flex-col gap-1"><span className={lbl}>Caption</span>
             <textarea disabled={!canEdit} value={d.caption || ''} onChange={(e) => set({ caption: e.target.value || null })} rows={3} className={`${inp} resize-none`} /></label>
-          <label className="flex flex-col gap-1 col-span-2"><span className="text-[11px] font-bold uppercase tracking-wider text-[#767676]">Note operative</span>
-            <input disabled={!canEdit} value={d.notes || ''} onChange={(e) => set({ notes: e.target.value || null })} className={inp} /></label>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <label className="flex flex-col gap-1"><span className={`${lbl} inline-flex items-center gap-1`}><Hash className="w-3 h-3" /> Hashtag</span>
+              <input disabled={!canEdit} value={d.hashtags || ''} onChange={(e) => set({ hashtags: e.target.value || null })} placeholder="#onirico #puglia" className={inp} /></label>
+            <label className="flex flex-col gap-1"><span className={lbl}>Note operative</span>
+              <input disabled={!canEdit} value={d.notes || ''} onChange={(e) => set({ notes: e.target.value || null })} className={inp} /></label>
+          </div>
         </div>
 
-        {/* WORKFLOW 9 FASI — pallini rosso/verde (lo stato macro si aggiorna da solo) */}
+        {/* WORKFLOW 9 FASI — pallini rosso/verde: lo stato si aggiorna da solo */}
         <div className="mt-3 rounded-[14px] border border-[#e6e6e6] bg-[#fafaf8] p-3">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-[#767676] mb-2">Workflow del contenuto</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-[#767676] mb-2">Workflow <span className="normal-case font-semibold">· lo stato si aggiorna dai pallini</span></p>
           <div className="flex flex-wrap gap-1.5">
             {ED_PHASES.map((ph) => {
               const done = !!(d.workflow || {})[ph.id];
@@ -591,8 +749,11 @@ const PostEditor: React.FC<{
         </div>
 
         {canEdit && (
-          <button onClick={() => onSave({ ...d, platform: isNew ? (platforms[0] || null) : d.platform, topic: (d.topic || '').trim() || null, updatedAt: Date.now() }, isNew ? platforms.slice(1) : [])} className="mt-4 w-full px-4 py-2.5 rounded-xl bg-[#161616] hover:bg-black text-white text-[13px] font-bold cursor-pointer border-none">{isNew && platforms.length > 1 ? `Salva su ${platforms.length} piattaforme` : 'Salva contenuto'}</button>
+          <button onClick={close} className="mt-4 w-full px-4 py-2.5 rounded-xl bg-[#161616] hover:bg-black text-white text-[13px] font-bold cursor-pointer border-none">
+            {extraCount > 0 ? `Fatto · crea anche su ${extraCount} ${extraCount === 1 ? 'altra piattaforma' : 'altre piattaforme'}` : 'Fatto'}
+          </button>
         )}
+        {canEdit && <p className="text-[11px] text-[#8f8f8f] text-center mt-1.5">Le modifiche si salvano da sole, anche chiudendo con la X.</p>}
       </div>
     </div>
   );

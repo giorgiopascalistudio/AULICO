@@ -6597,6 +6597,17 @@ export default function App() {
                   onSaveReport={handleSaveMktReport}
                   onSaveExtra={handleSaveSocMkt}
                   onDeleteExtra={handleDeleteSocMkt}
+                  clientsMap={clients}
+                  allProjects={Object.values(projects)}
+                  priceList={priceList}
+                  quoteChoices={quoteChoices}
+                  members={Object.values(users).filter((u: any) => u && (u.role === 'admin' || u.role === 'manager' || u.role === 'staff')).map((u: any) => ({ uid: u.uid, name: u.name }))}
+                  onSaveQuote={handleSaveQuote}
+                  onSetQuoteStatus={handleSetQuoteStatus}
+                  onArchiveQuote={handleArchiveQuote}
+                  onShareQuote={handleShareQuote}
+                  onSaveClient={handleSaveClient}
+                  onSavePriceList={(canEditFinance || canEditCommerce) ? savePriceList : undefined}
                   trash={Object.values(trash)}
                   onRestoreTrash={handleRestoreTrash}
                   onTrashDeleteForever={handleTrashDeleteForever}

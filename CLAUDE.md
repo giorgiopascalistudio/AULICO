@@ -590,6 +590,25 @@ reporting/redditività, integrazioni esterne
   gestito** (slug società o `acc-…`; i post legacy con label matchano comunque), aggiunti
   `EditorialPost.workflow` (9 fasi con pallini, tipo `EditorialPhase`; stato macro derivato da
   `deriveStatus`) e la prop `lockChannel` (canale fisso, selettore nascosto) su `EditorialCalendar`.
+  **Rifacimento Marketing fase 1 (1/12/2026)**: l'editor del post SI SALVA DA SOLO (debounce 1,2s +
+  alla chiusura con X/click fuori/Esc; post vuoti non salvati), pulsante **Duplica** (editor e pannello-
+  giorno, copia con workflow ripartito da Ideazione), piattaforme **multiple anche in modifica** (la prima
+  resta sul post, le altre diventano copie alla chiusura), menu Stato tolto (derivato dai pallini).
+  Trascinamento post con **pointer events** (mouse dopo 6px, touch con pressione lunga 350ms, Alt/Ctrl =
+  copia) al posto dell'HTML5 drag che su tablet non funzionava; le celle hanno `data-day`.
+  Naming: "Centro" -> **"Area"** e niente "&" nelle etichette (si fa sezione per sezione).
+  **Preventivi dell'Area Marketing** (pulsante "Preventivi" nell'Area, componente `MktPreventivi`,
+  NESSUN nodo nuovo: `quotes` division strategico + lista `CommercialeView` con nuove prop `title/
+  subtitle/headerExtra/onEdit/linkLabel`): "Nuovo preventivo" chiede prima per chi — pratica
+  esistente (qualsiasi società, projectId), cliente in rubrica, nuovo cliente (crea `clients/<id>`);
+  senza pratica, la pratica nasce all'accettazione (funnel esistente). Numerazione PRV-STR-anno-NNN.
+  **OGNI SEZIONE HA IL SUO LISTINO**: `PriceItem.area` (es. 'marketing'); `PriceListModal` prop
+  `area` (solo quelle voci; senza area = listino società, voci di sezione escluse) e `defaults`
+  (carica listino base); `QuoteEditor` prop `priceArea` + `onAddPriceItem` ("Salva nel listino" su
+  righe nuove). Listino Marketing in **`src/mktListino.ts`** (30 voci da "listino prezzi
+  strategico.xlsx"): prezzo = riferimento × incidenza (fascia cliente 1,2/1/0,8 da `ClientRecord.tier`
+  × dimensione struttura grande/media/piccola 1,2/1/0,8), campi `Quote.mktFascia/mktDimensione`,
+  `QuoteLine.listBase` (righe da listino si ricalcolano; prezzo scritto a mano → listBase null).
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
   Marketing; nelle società operative resta `mkt-calendario` ma in **sola lettura** (consultazione).
   ⚠️ **Centro Marketing (§22-septies)** — la sezione Marketing di Strategico è stata RISTRUTTURATA

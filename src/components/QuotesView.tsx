@@ -305,16 +305,20 @@ const PL_SOC: { id: string; label: string }[] = [
  * `valuePct` = incremento % del valore dell'immobile (simulazione valore nel portale cliente).
  * Esportato: riusato dal Centro Commerciale (workspace per società → tab Listino).
  */
-export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; onSave: (arr: PriceItem[]) => void; onClose: () => void }> = ({ items, company = 'all', onSave, onClose }) => {
+export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; area?: string; areaLabel?: string; defaults?: { label: string; make: () => PriceItem[] }; onSave: (arr: PriceItem[]) => void; onClose: () => void }> = ({ items, company = 'all', area, areaLabel, defaults, onSave, onClose }) => {
   const scoped = company !== 'all';
-  const visible = scoped ? items.filter((i) => !i.division || i.division === company) : items;
-  const hidden = scoped ? items.filter((i) => i.division && i.division !== company) : [];
+  // Con `area` (es. marketing) il listino è SOLO quello della sezione; senza, quello della società
+  // (le voci di sezione restano fuori: ogni sezione ha il suo listino).
+  const mine = (i: PriceItem) => (area ? i.area === area : !i.area && (!scoped || !i.division || i.division === company));
+  const visible = items.filter(mine);
+  const hidden = items.filter((i) => !mine(i));
+  const showValue = !area;
   const [rows, setRows] = useState<PriceItem[]>(visible.map((i) => ({ ...i })));
-  const add = () => setRows((r) => [...r, { id: `pi-${Date.now()}-${Math.floor(Math.random() * 900)}`, label: '', macro: 'progettazione', unit: '', unitPrice: 0, division: scoped ? (company as PriceItem['division']) : null, valuePct: null, createdAt: Date.now() }]);
+  const add = () => setRows((r) => [...r, { id: `pi-${Date.now()}-${Math.floor(Math.random() * 900)}`, label: '', macro: 'progettazione', unit: '', unitPrice: 0, division: scoped ? (company as PriceItem['division']) : null, area: area || null, valuePct: null, createdAt: Date.now() }]);
   const upd = (id: string, patch: Partial<PriceItem>) => setRows((r) => r.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const del = (id: string) => setRows((r) => r.filter((x) => x.id !== id));
   const numv = (v: any) => Number(String(v).replace(',', '.')) || 0;
-  const socLabel = PL_SOC.find((s) => s.id === company)?.label || company;
+  const socLabel = areaLabel || PL_SOC.find((s) => s.id === company)?.label || company;
 
   // Export/import listino (Excel/CSV)
   const fileRef = useRef<HTMLInputElement>(null);
@@ -332,7 +336,7 @@ export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; on
       if (grid.length < 2) { alert('File vuoto o senza righe dati.'); return; }
       const header = grid[0].map((h) => h.toLowerCase());
       const idx = (...keys: string[]) => header.findIndex((h) => keys.some((k) => h.includes(k)));
-      const iDesc = idx('descr', 'voce', 'label'); const iMacro = idx('macro', 'categoria');
+      const iDesc = idx('descr', 'voce', 'label', 'attivit', 'servizio'); const iMacro = idx('macro', 'categoria');
       const iUnit = idx('u.m', 'unit', 'misura'); const iPrice = idx('€', 'prezzo', 'costo', 'importo');
       const iVal = idx('valore', '%');
       const num = (s: any) => Number(String(s || '').replace(/[^\d,.-]/g, '').replace(',', '.')) || 0;
@@ -348,6 +352,7 @@ export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; on
           unit: iUnit >= 0 ? (row[iUnit] || null) : null,
           unitPrice: iPrice >= 0 ? num(row[iPrice]) : 0,
           division: scoped ? (company as PriceItem['division']) : null,
+          area: area || null,
           valuePct: iVal >= 0 && row[iVal] ? num(row[iVal]) : null,
           createdAt: Date.now(),
         });
@@ -362,8 +367,8 @@ export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; on
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <span className="text-[12px] text-[#6b6b6b] font-semibold flex-1 min-w-[220px]">
-            Voci riusabili in preventivi e stime{scoped ? ` di ${socLabel}` : ''}. <b>% valore</b> = quanto la voce
-            aumenta il valore dell'immobile nel preventivo interattivo del portale.
+            {area ? <>Prodotti e servizi di {socLabel}: nei preventivi li scegli da "+ da listino…" e puoi modificarli riga per riga.</> : <>Voci riusabili in preventivi e stime{scoped ? ` di ${socLabel}` : ''}. <b>% valore</b> = quanto la voce
+            aumenta il valore dell'immobile nel preventivo interattivo del portale.</>}
           </span>
           <div className="flex items-center gap-1.5 shrink-0">
             <button onClick={() => fileRef.current?.click()} title="Importa listino da Excel/CSV" className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-white border border-[#e2e2e2] hover:border-black text-[#161616] text-[12px] font-bold cursor-pointer"><Upload className="w-3.5 h-3.5" /> Importa</button>
@@ -372,7 +377,12 @@ export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; on
             <button onClick={add} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#161616] hover:bg-black text-white text-[12px] font-bold cursor-pointer border-none"><Plus className="w-3.5 h-3.5" /> Voce</button>
           </div>
         </div>
-        {rows.length === 0 && <p className="text-[13px] text-[#6b6b6b] py-6 text-center">Nessuna voce. Aggiungine una con "Voce".</p>}
+        {rows.length === 0 && (
+          <div className="py-6 text-center flex flex-col items-center gap-2">
+            <p className="text-[13px] text-[#6b6b6b]">Nessuna voce. Aggiungine una con "Voce" o importa un file.</p>
+            {defaults && <button onClick={() => setRows(defaults.make())} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-[#161616] hover:bg-black text-white text-[12.5px] font-bold cursor-pointer border-none"><Plus className="w-3.5 h-3.5" /> {defaults.label}</button>}
+          </div>
+        )}
         {/* Su mobile la riga scorre in orizzontale invece di schiacciare i campi */}
         {rows.length > 0 && (
           <div className="overflow-x-auto -mx-1 px-1">
@@ -383,7 +393,7 @@ export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; on
                 {!scoped && <span className="w-[110px] shrink-0">Società</span>}
                 <span className="w-[60px] shrink-0 text-center">U.M.</span>
                 <span className="w-[84px] shrink-0 text-right">€/u</span>
-                <span className="w-[70px] shrink-0 text-right" title="Incremento % del valore dell'immobile">% valore</span>
+                {showValue && <span className="w-[70px] shrink-0 text-right" title="Incremento % del valore dell'immobile">% valore</span>}
                 <span className="w-8 shrink-0" />
               </div>
               {rows.map((it) => (
@@ -399,7 +409,7 @@ export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; on
                   )}
                   <input value={it.unit || ''} onChange={(e) => upd(it.id, { unit: e.target.value || null })} placeholder="u.m." className="qi w-[60px] shrink-0 text-center" />
                   <input value={it.unitPrice} onChange={(e) => upd(it.id, { unitPrice: numv(e.target.value) })} placeholder="€/u" className="qi w-[84px] shrink-0 text-right font-mono" />
-                  <input value={it.valuePct ?? ''} onChange={(e) => upd(it.id, { valuePct: e.target.value === '' ? null : numv(e.target.value) })} placeholder="%" title="Incremento % del valore dell'immobile" className="qi w-[70px] shrink-0 text-right font-mono" />
+                  {showValue && <input value={it.valuePct ?? ''} onChange={(e) => upd(it.id, { valuePct: e.target.value === '' ? null : numv(e.target.value) })} placeholder="%" title="Incremento % del valore dell'immobile" className="qi w-[70px] shrink-0 text-right font-mono" />}
                   <button onClick={() => del(it.id)} className="w-8 h-8 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 flex items-center justify-center text-rose-600 cursor-pointer shrink-0"><Trash2 className="w-4 h-4" /></button>
                 </div>
               ))}

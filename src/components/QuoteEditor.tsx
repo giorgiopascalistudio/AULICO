@@ -15,6 +15,7 @@ import { eur } from '../utils';
 import { quoteTotals, quoteValue, VAT_PCT_DEFAULT, CASSA_PCT_DEFAULT } from '../finance';
 import { MANSIONI } from '../constants';
 import { Modal } from './Modal';
+import { MKT_FASCIA, MKT_DIMENSIONE, mktIncidenza, mktPrice, type MktFascia, type MktDimensione } from '../mktListino';
 
 export const MACRO_LABEL: Record<QuoteMacro, string> = {
   progettazione: 'Progettazione', consulenza: 'Consulenza', opere_edili: 'Opere edili',
@@ -49,13 +50,31 @@ interface QuoteEditorProps {
   lockProject?: Project | null;
   /** Elenco mansioni suggerite (MANSIONI + funzioni reali del team). Per il campo "Mansione" per riga. */
   mansioni?: string[];
+  /** Se presente: su ogni riga nuova compare "Salva nel listino" (la voce entra nel listino della società). */
+  onAddPriceItem?: (it: PriceItem) => void;
+  /** Sezione del listino (es. 'marketing'): si vedono SOLO le sue voci. */
+  priceArea?: string;
   onSave: (q: Quote) => void;
   onClose: () => void;
 }
 
-export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, clients, projects, priceList = [], lockProject, mansioni, onSave, onClose }) => {
+export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, clients, projects, priceList = [], lockProject, mansioni, onAddPriceItem, priceArea, onSave, onClose }) => {
+  const [savedToList, setSavedToList] = useState<Record<string, boolean>>({});
   const mansioniList = React.useMemo(() => Array.from(new Set([...(mansioni && mansioni.length ? mansioni : MANSIONI)])).filter(Boolean), [mansioni]);
-  const [draft, setDraft] = useState<Quote>({ ...initial, lines: [...(initial.lines || [])], paymentPlan: [...(initial.paymentPlan || [])] });
+  const isMkt = priceArea === 'marketing';
+  const [draft, setDraft] = useState<Quote>(() => {
+    const tier = initial.clientRecordId ? clients[initial.clientRecordId]?.tier : null;
+    return {
+      ...initial, lines: [...(initial.lines || [])], paymentPlan: [...(initial.paymentPlan || [])],
+      ...(isMkt ? { mktFascia: initial.mktFascia || (tier as MktFascia) || 2, mktDimensione: initial.mktDimensione || 'media' } : {}),
+    };
+  });
+  // Marketing: cambia fascia/dimensione → ricalcola le righe che vengono dal listino.
+  const setFactors = (patch: { mktFascia?: MktFascia; mktDimensione?: MktDimensione }) => setDraft((d) => {
+    const f = patch.mktFascia ?? (d.mktFascia as MktFascia);
+    const dm = patch.mktDimensione ?? (d.mktDimensione as MktDimensione);
+    return { ...d, ...patch, lines: (d.lines || []).map((l) => (l.listBase != null ? { ...l, unitPrice: mktPrice(l.listBase, f, dm), amount: num(l.qty) * mktPrice(l.listBase, f, dm) } : l)) };
+  });
 
   const totals = quoteTotals(draft);
   const isParcella = draft.docKind === 'parcella';
@@ -69,17 +88,27 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, client
   // -- line ops --
   const addLine = () => setDraft((d) => ({ ...d, lines: [...(d.lines || []), { id: newId('ln'), macro: 'progettazione', desc: '', qty: 1, unitPrice: 0, amount: 0 }] }));
   // Listino della società del preventivo (voci senza division = condivise).
-  const myPriceList = priceList.filter((it) => !it.division || it.division === draft.division);
+  // Con priceArea: solo il listino di quella sezione. Senza: listino della società (voci di sezione escluse).
+  const myPriceList = priceArea
+    ? priceList.filter((it) => it.area === priceArea)
+    : priceList.filter((it) => !it.area && (!it.division || it.division === draft.division));
   // Aggiunge una riga pre-compilata da una voce di listino (porta anche la % valore immobile).
   const addFromPrice = (itemId: string) => {
     const it = priceList.find((p) => p.id === itemId);
     if (!it) return;
-    setDraft((d) => ({ ...d, lines: [...(d.lines || []), { id: newId('ln'), macro: it.macro, desc: it.label + (it.unit ? ` (${it.unit})` : ''), qty: 1, unitPrice: it.unitPrice, amount: it.unitPrice, valuePct: it.valuePct ?? null }] }));
+    setDraft((d) => {
+      if (isMkt) {
+        const p = mktPrice(it.unitPrice, d.mktFascia as MktFascia, d.mktDimensione as MktDimensione);
+        return { ...d, lines: [...(d.lines || []), { id: newId('ln'), macro: it.macro, desc: it.label, qty: 1, unitPrice: p, amount: p, listBase: it.unitPrice, valuePct: null }] };
+      }
+      return { ...d, lines: [...(d.lines || []), { id: newId('ln'), macro: it.macro, desc: it.label + (it.unit ? ` (${it.unit})` : ''), qty: 1, unitPrice: it.unitPrice, amount: it.unitPrice, valuePct: it.valuePct ?? null }] };
+    });
   };
   const updLine = (id: string, patch: Partial<QuoteLine>) => setDraft((d) => ({
     ...d, lines: (d.lines || []).map((l) => {
       if (l.id !== id) return l;
       const nl = { ...l, ...patch };
+      if ('unitPrice' in patch) nl.listBase = null; // prezzo scritto a mano: non si ricalcola più
       nl.amount = num(nl.qty) * num(nl.unitPrice);
       return nl;
     })
@@ -122,7 +151,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, client
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <L label="Cliente (rubrica)">
-            <select value={draft.clientRecordId || ''} onChange={(e) => { const c = clients[e.target.value]; setDraft((d) => ({ ...d, clientRecordId: e.target.value || null, clientName: c ? c.name : d.clientName })); }} className="qi">
+            <select value={draft.clientRecordId || ''} onChange={(e) => { const c = clients[e.target.value]; setDraft((d) => ({ ...d, clientRecordId: e.target.value || null, clientName: c ? c.name : d.clientName })); if (isMkt && c?.tier) setFactors({ mktFascia: c.tier as MktFascia }); }} className="qi">
               <option value="">— seleziona / digita sotto —</option>
               {Object.values(clients).sort((a, b) => a.name.localeCompare(b.name)).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
@@ -143,6 +172,24 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, client
           </L>
           <L label="Validità (fino al)"><input type="date" value={draft.validUntil || ''} onChange={(e) => setDraft((d) => ({ ...d, validUntil: e.target.value || null }))} className="qi" /></L>
         </div>
+
+        {isMkt && (
+          <div className="border border-[#eee] rounded-2xl p-3 bg-[#fafafa]">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Prezzi del listino</span>
+              <span className="text-[12px] font-bold text-[#161616]">Incidenza × {mktIncidenza(draft.mktFascia as MktFascia, draft.mktDimensione as MktDimensione).toFixed(2).replace('.', ',')}</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <select value={draft.mktFascia || 2} onChange={(e) => setFactors({ mktFascia: Number(e.target.value) as MktFascia })} className="qi">
+                {MKT_FASCIA.map((f) => <option key={f.id} value={f.id}>{f.label} (×{String(f.k).replace('.', ',')})</option>)}
+              </select>
+              <select value={draft.mktDimensione || 'media'} onChange={(e) => setFactors({ mktDimensione: e.target.value as MktDimensione })} className="qi">
+                {MKT_DIMENSIONE.map((d) => <option key={d.id} value={d.id}>{d.label} (×{String(d.k).replace('.', ',')})</option>)}
+              </select>
+            </div>
+            <p className="text-[11.5px] text-[#8f8f8f] mt-1.5">Le voci prese dal listino si ricalcolano da sole; se cambi a mano un prezzo, quella riga resta com'è. Lo sconto si mette sotto.</p>
+          </div>
+        )}
 
         {/* righe macro-voci */}
         <div className="border border-[#eee] rounded-2xl p-3 bg-[#fafafa]">
@@ -176,10 +223,19 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, client
                   <label className="flex flex-col gap-0.5" title="Quanto questa voce aumenta il valore dell'immobile (simulazione nel portale)"><span className="qlbl">% valore</span><input value={l.valuePct ?? ''} onChange={(e) => updLine(l.id, { valuePct: e.target.value === '' ? null : num(e.target.value) })} inputMode="decimal" placeholder="—" className="qi" /></label>
                   <div className="flex flex-col gap-0.5"><span className="qlbl">Importo</span><div className="h-9 flex items-center font-black text-[13px] text-[#161616]">{eur(l.amount)}</div></div>
                 </div>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                 <label className="inline-flex items-center gap-1.5 cursor-pointer" title="Nel preventivo interattivo del portale il cliente NON potrà escludere questa voce">
                   <input type="checkbox" checked={!!l.locked} onChange={(e) => updLine(l.id, { locked: e.target.checked })} className="w-3.5 h-3.5 accent-[#161616]" />
                   <span className="text-[12px] font-bold text-[#6b6b6b]">Voce obbligatoria (il cliente non può toglierla dal portale)</span>
                 </label>
+                {onAddPriceItem && (savedToList[l.id] ? (
+                  <span className="text-[11.5px] font-bold text-emerald-700">✓ Salvata nel listino</span>
+                ) : (l.desc || '').trim() && !myPriceList.some((it) => it.label.trim().toLowerCase() === l.desc.trim().toLowerCase() || `${it.label}${it.unit ? ` (${it.unit})` : ''}`.toLowerCase() === l.desc.trim().toLowerCase()) ? (
+                  <button onClick={() => { onAddPriceItem({ id: newId('pi'), label: l.desc.trim(), macro: l.macro, unit: null, unitPrice: isMkt ? Math.round(num(l.unitPrice) / mktIncidenza(draft.mktFascia as MktFascia, draft.mktDimensione as MktDimensione)) : num(l.unitPrice), division: draft.division as PriceItem['division'], area: priceArea || null, valuePct: l.valuePct ?? null, createdAt: Date.now() }); setSavedToList((m) => ({ ...m, [l.id]: true })); }}
+                    title="Aggiunge questa voce al listino, così la ritrovi nei prossimi preventivi"
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white border border-[#e2e2e2] hover:border-black text-[#161616] text-[11.5px] font-bold cursor-pointer"><Plus className="w-3 h-3" /> Salva nel listino</button>
+                ) : null)}
+                </div>
               </div>
             ))}
             {(draft.lines || []).length === 0 && <p className="text-[12px] italic text-[#767676]">Nessuna voce. Aggiungi una riga.</p>}
