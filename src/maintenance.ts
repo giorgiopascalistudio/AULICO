@@ -8,7 +8,7 @@
  */
 export const MAINTENANCE = true;
 export const TEAM_OPEN = false;
-export const MAINTENANCE_BYPASS = ['giorgio.pascali990@gmail.com'];
+export const MAINTENANCE_BYPASS = ['giorgio.pascali990@gmail.com', 'marketing@oniricodesign.com'];  // + Rosa (solo Marketing, permessi in Team e permessi)
 
 export const isTestEmail = (email?: string | null) => /\+prova[^@]*@/i.test(email || '');
 
