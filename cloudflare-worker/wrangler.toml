@@ -1,6 +1,8 @@
 name = "aulico-ai"
 main = "worker.js"
 compatibility_date = "2024-11-01"
+# Non cancellare variabili eventualmente impostate dalla dashboard
+keep_vars = true
 
 # Cloudflare Workers AI (gratis) per la generazione bozza immagine (img2img).
 [ai]
