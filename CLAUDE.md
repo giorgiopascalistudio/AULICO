@@ -647,6 +647,13 @@ reporting/redditività, integrazioni esterne
   le genera lo studio per sé (effetto mktNotifyRef, id deterministici). Regole `mktPortal` pubblicate via CLI.
   **KPI**: grafico misto `KpiChart.tsx` (fino a 3 voci a scelta anche di piattaforme diverse, barre/linea/
   puntini, asse sx/dx con scale reali, Esporta PNG) al posto del grafico "tutte le metriche indicizzate".
+  Poi rifatti in stile professionale: schede per metrica (valore, variazione, mini-grafico) + grafico della
+  metrica scelta (anno prec., media) + "+" sulle schede per più voci insieme + vista "Tutti i grafici".
+  **Report UNICO per account** = scheda "Report" del workspace → `MktPresentazione` inline (tolti il vecchio
+  ReportTab e il pulsante "Report cliente"): periodo Settimana/Mese/3/6/Anno/Personalizzato (da–a), ~12 slide
+  automatiche piene di dati + editor (ordine, nascondi, titoli, commenti, slide aggiunte, conclusioni per periodo
+  con AI) salvato in `mktReports/<acc>__pres` (campo `pres`, tipi MktPresConfig/MktPresCustomSlide); PDF e
+  PowerPoint con grafici esportati come immagini. Il "Report riunione" dell'Area (tutti gli account) resta.
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
   Marketing; nelle società operative resta `mkt-calendario` ma in **sola lettura** (consultazione).
   ⚠️ **Centro Marketing (§22-septies)** — la sezione Marketing di Strategico è stata RISTRUTTURATA

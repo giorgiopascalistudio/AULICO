@@ -555,7 +555,6 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
   const noLib = acc.kind === 'cliente' && !acc.liberatoria;
   const accChannel = [{ key: acc.id, label: acc.name, color: dotOf(acc) }];
   const accPosts = postsOf(acc, posts);
-  const [presOpen, setPresOpen] = React.useState(false);
 
   return (
     <div className="flex flex-col gap-4 text-left">
@@ -577,7 +576,6 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
             </p>
           </div>
         </div>
-        <button onClick={() => setPresOpen(true)} title="Presentazione dettagliata del lavoro marketing per questo cliente (PDF o PowerPoint)" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#161616] hover:bg-black text-white text-[12.5px] font-bold cursor-pointer border-none shrink-0"><Printer className="w-4 h-4" /> Report cliente</button>
       </div>
       <div className="flex">
         <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px] flex-wrap">
@@ -597,7 +595,6 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
         </div>
       )}
 
-      {presOpen && <MktPresentazione acc={acc} posts={accPosts} kpi={p.kpi} expenses={p.expenses} metricLabels={KPI_METRICS} onClose={() => setPresOpen(false)} />}
       {tab === 'panoramica' && <PanoramicaTab {...p} />}
       {tab === 'chat' && acc.kind === 'cliente' && (
         acc.clientUid ? (
@@ -650,7 +647,21 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
       {tab === 'workflow' && <WorkflowTab posts={accPosts} canEdit={canEdit} onSave={p.onSavePost} />}
       {tab === 'kpi' && <KpiTab acc={acc} kpi={p.kpi} canEdit={canEdit} onSave={p.onSaveKpi} />}
       {tab === 'spese' && <SpeseTab acc={acc} expenses={p.expenses} canEdit={canEdit} onSave={p.onSaveExpense} onDelete={p.onDeleteExpense} onRegister={p.onRegisterExpense} />}
-      {tab === 'report' && <ReportTab acc={acc} posts={accPosts} kpi={p.kpi} expenses={p.expenses} reports={p.reports} canEdit={canEdit} onSaveReport={p.onSaveReport} />}
+      {tab === 'report' && (
+        <MktPresentazione
+          inline
+          acc={acc}
+          posts={accPosts}
+          kpi={p.kpi}
+          expenses={p.expenses}
+          extras={p.extras}
+          assets={p.assets || []}
+          metricLabels={KPI_METRICS}
+          saved={(p.reports || []).find((r) => r.id === `${acc.id}__pres`) || null}
+          canEdit={canEdit}
+          onSaveReport={p.onSaveReport}
+        />
+      )}
       {(tab === 'eventi' || tab === 'blog') && <ExtrasTab acc={acc} kindTab={tab} extras={p.extras} canEdit={canEdit} onSave={p.onSaveExtra} onDelete={p.onDeleteExtra} />}
       {tab === 'altro' && (
         <AltroTab
@@ -1214,126 +1225,6 @@ const SpeseTab: React.FC<{
           </table>
         </div>
       )}
-    </div>
-  );
-};
-
-// ---------------------------------------------------------------- Report mensile (per account)
-const ReportTab: React.FC<{
-  acc: MktAccount; posts: EditorialPost[]; kpi: MktKpiEntry[]; expenses: MktExpense[]; reports: MktMonthlyReport[];
-  canEdit: boolean; onSaveReport?: (r: MktMonthlyReport) => void;
-}> = ({ acc, posts, kpi, expenses, reports, canEdit, onSaveReport }) => {
-  const [period, setPeriod] = React.useState<Period>(() => monthPeriod(ymNow()));
-  const ym = period.ym;                                   // mese di riferimento (KPI e spese)
-  const repId = `${acc.id}__${period.key}`;
-  const savedRep = reports.find((r) => r.id === repId);
-  const [conclusions, setConclusions] = React.useState(savedRep?.conclusions || '');
-  React.useEffect(() => setConclusions(savedRep?.conclusions || ''), [repId]); // eslint-disable-line
-  const periodPosts = posts.filter((p) => p.dateISO >= period.from && p.dateISO <= period.to).sort((a, b) => a.dateISO.localeCompare(b.dateISO));
-  const monthExp = expenses.filter((e) => e.accountId === acc.id && (e.date || '').slice(0, 7) === ym);
-  const expTot = monthExp.reduce((s, e) => s + (e.amount || 0), 0);
-  const pYm = prevYm(ym);
-
-  const perfRows = KPI_PLATFORMS.map((pfd) => {
-    const cur = kpi.find((k) => k.accountId === acc.id && k.platform === pfd.id && k.ym === ym);
-    const prev = kpi.find((k) => k.accountId === acc.id && k.platform === pfd.id && k.ym === pYm);
-    if (!cur) return null;
-    const cells = KPI_METRICS[pfd.id]
-      .map((mt) => {
-        const v = cur.metrics?.[mt.key];
-        if (v == null) return null;
-        const pv = prev?.metrics?.[mt.key];
-        const delta = pv != null ? v - pv : null;
-        return { label: mt.label, v, delta };
-      })
-      .filter(Boolean) as { label: string; v: number; delta: number | null }[];
-    return cells.length ? { platform: pfd.label, cells } : null;
-  }).filter(Boolean) as { platform: string; cells: { label: string; v: number; delta: number | null }[] }[];
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between gap-2 flex-wrap no-print">
-        <p className="text-[12.5px] text-[#6b6b6b] font-semibold">Report in stile riunione, settimanale o mensile: performance, programmazione, spese, conclusioni. "Stampa" genera il PDF.</p>
-        <div className="flex items-center gap-2 flex-wrap">
-          <PeriodSelect value={period} onChange={setPeriod} />
-          <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#161616] hover:bg-black text-white text-[12.5px] font-bold cursor-pointer border-none"><Printer className="w-4 h-4" /> Stampa / PDF</button>
-        </div>
-      </div>
-
-      <div className="print-area bg-white border border-[#e2e2e2] rounded-[22px] p-6 flex flex-col gap-5">
-        <div>
-          <p className="text-[12px] font-extrabold uppercase tracking-wider" style={{ color: '#b45309' }}>Strategico · Report marketing {period.mode === 'settimana' ? 'settimanale' : 'mensile'}</p>
-          <h3 className="text-[22px] font-black text-[#161616] capitalize">{acc.name} — {periodTitle(period)}</h3>
-        </div>
-
-        {/* 1. Performance — i KPI sono mensili: anche nel settimanale si guarda il mese di riferimento. */}
-        <div>
-          <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] mb-2">1 · Analisi performance digital <span className="normal-case tracking-normal font-bold text-[#9a9a9a]">— dati del mese di {ymLabel(ym)}</span></p>
-          {perfRows.length === 0 ? (
-            <p className="text-[12.5px] text-[#767676]">Nessun dato KPI inserito per {ymLabel(ym)} (tab KPI).{(() => { const other = kpi.filter((k) => k.accountId === acc.id && k.ym !== ym).map((k) => k.ym).sort().pop(); return other ? <> Ultimi KPI inseriti: <b className="text-[#161616]">{ymLabel(other)}</b> — scegli quel mese nel selettore del periodo.</> : null; })()}</p>
-          ) : perfRows.map((r) => (
-            <div key={r.platform} className="mb-2.5">
-              <b className="text-[13px] text-[#161616]">{r.platform}</b>
-              <div className="flex flex-wrap gap-x-5 gap-y-1 mt-1">
-                {r.cells.map((c) => (
-                  <span key={c.label} className="text-[12.5px] text-[#555]">
-                    {c.label}: <b className="text-[#161616]">{c.v.toLocaleString('it-IT')}</b>
-                    {c.delta != null && c.delta !== 0 && <span className={`ml-1 font-extrabold ${c.delta > 0 ? 'text-emerald-600' : 'text-rose-500'}`}>({c.delta > 0 ? '+' : ''}{Math.round(c.delta * 100) / 100})</span>}
-                  </span>
-                ))}
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* 2. Programmazione */}
-        <div>
-          <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] mb-2">2 · Programmazione {periodTitle(period)}</p>
-          {periodPosts.length === 0 ? <p className="text-[12.5px] text-[#767676]">Nessun contenuto in calendario.</p> : (
-            <div className="flex flex-col gap-1">
-              {periodPosts.map((p) => {
-                const st = ED_STATUS.find((s) => s.id === p.status) || ED_STATUS[0];
-                return (
-                  <div key={p.id} className="flex items-center gap-2 text-[12.5px]">
-                    <span className="w-2 h-2 rounded-full shrink-0" style={{ background: st.color }} />
-                    <span className="font-bold text-[#161616] w-[52px] shrink-0">{dISO(p.dateISO)}</span>
-                    <span className="text-[#555] truncate">{p.topic || p.caption || 'Contenuto'}</span>
-                    {p.platform && <span className="text-[11px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded-full bg-gray-100 text-gray-500 shrink-0">{p.platform}</span>}
-                    {(p.media?.length || 0) > 1 && <span className="text-[11px] text-[#767676] shrink-0">carosello ×{p.media!.length}</span>}
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
-        {/* 3. Spese */}
-        <div>
-          <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] mb-2">3 · Spese marketing di {ymLabel(ym)}</p>
-          {monthExp.length === 0 ? <p className="text-[12.5px] text-[#767676]">Nessuna spesa registrata.</p> : (
-            <div className="flex flex-col gap-0.5">
-              {monthExp.map((e) => (
-                <p key={e.id} className="text-[12.5px] text-[#555]">· {EXP_CATEGORIES.find((c) => c.id === e.category)?.label}{e.description ? ` — ${e.description}` : ''}: <b className="text-[#161616]">{eur(e.amount)}</b></p>
-              ))}
-              <p className="text-[13px] font-extrabold text-[#161616] mt-1">Totale: {eur(expTot)}{acc.budgetMonthly ? ` su budget ${eur(acc.budgetMonthly)}` : ''}</p>
-            </div>
-          )}
-        </div>
-
-        {/* 4. Conclusioni */}
-        <div>
-          <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] mb-2">4 · Conclusioni</p>
-          <textarea
-            disabled={!canEdit}
-            value={conclusions}
-            onChange={(e) => setConclusions(e.target.value)}
-            onBlur={() => { if (canEdit && conclusions !== (savedRep?.conclusions || '')) onSaveReport?.({ id: repId, accountId: acc.id, ym: period.key, conclusions: conclusions || null, updatedAt: Date.now() }); }}
-            rows={4}
-            placeholder={period.mode === 'settimana' ? 'Sintesi della settimana, decisioni, cosa fare la prossima…' : 'Sintesi del mese, decisioni, strategia per il mese prossimo…'}
-            className={`${inp} resize-none`}
-          />
-        </div>
-      </div>
     </div>
   );
 };

@@ -1503,7 +1503,28 @@ export interface MktMonthlyReport {
   accountId: string;
   ym: string;                      // 'yyyy-mm' (mensile) oppure 'yyyy-Www' (settimanale)
   conclusions?: string | null;
+  /** Report cliente (presentazione): configurazione dell'editor, id `<accountId>__pres`. */
+  pres?: MktPresConfig;
   updatedAt: number;
+}
+/** Slide aggiunta a mano nel Report cliente. */
+export interface MktPresCustomSlide {
+  id: string;
+  layout: 'testo' | 'elenco' | 'immagine' | 'numeri';
+  title: string;
+  text?: string;
+  image?: string | null;
+  numbers?: { l: string; v: string }[];
+}
+/** Configurazione del Report cliente: ordine, slide nascoste, testi modificati, slide aggiunte. */
+export interface MktPresConfig {
+  order?: string[];
+  hidden?: Record<string, boolean>;
+  edits?: Record<string, { title?: string; subtitle?: string; note?: string }>;
+  custom?: MktPresCustomSlide[];
+  conclusions?: string;
+  /** Conclusioni per periodo (chiave `<da>_<a>`). */
+  conclusionsBy?: Record<string, string>;
 }
 
 /** Voce della Programmazione fatturazione (nodo `fatturazionePlan/<id>`): cosa va fatturato,
