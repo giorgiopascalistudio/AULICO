@@ -23,6 +23,7 @@ import {
   ChevronLeft, ChevronRight,
   Users,
   Bell,
+  Pencil,
 } from 'lucide-react';
 import type {
   MktAccount, MktKpiEntry, MktKpiPlatform, MktExpense, MktMonthlyReport,
@@ -716,18 +717,14 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
       {tab === 'notifiche' && <NotificheTab acc={acc} items={notifs} seenAt={seenView} onOpen={(t) => onTab(t as WsTab)} />}
       {tab === 'rubrica' && <RubricaTab acc={acc} canEdit={canEdit} contacts={(p.clientContacts || []).filter((c) => c.accountId === acc.id)} onSave={p.onSaveClientContact} onSaveMany={p.onSaveClientContacts} onDelete={p.onDeleteClientContact ? (id) => p.onDeleteClientContact!(acc.id, id) : undefined} />}
       {tab === 'chat' && acc.kind === 'cliente' && (
-        acc.clientUid ? (
-          <div className="flex flex-col gap-2">
-            <p className="text-[12px] text-[#6b6b6b] font-semibold">Chat con {acc.name}: il cliente la vede nel suo portale e riceve una notifica a ogni messaggio.</p>
-            <MktChat messages={(p.chats || {})[acc.id] || []} meUid={p.meUid || ''} otherLabel={acc.name} canSend={canEdit} onSend={(t) => p.onSendChat?.(acc.id, t)} height="520px" />
-          </div>
-        ) : (
-          <div className="bg-white border border-dashed border-[#e2e2e2] rounded-[24px] p-10 text-center">
-            <MessageCircle className="w-8 h-8 text-gray-300 mx-auto mb-3" />
-            <p className="text-[13.5px] text-[#6b6b6b] font-semibold">Collega prima l'account del portale del cliente.</p>
-            <button onClick={() => onTab('panoramica')} className="mt-3 px-3.5 py-2 rounded-xl bg-[#161616] text-white text-[12.5px] font-bold cursor-pointer border-none">Vai alla Panoramica</button>
-          </div>
-        )
+        <div className="flex flex-col gap-2">
+          {acc.kind === 'cliente' && acc.clientUid
+            ? <p className="text-[12px] text-[#6b6b6b] font-semibold">Chat con {acc.name}: il cliente la vede nel suo portale e riceve una notifica a ogni messaggio.</p>
+            : acc.kind === 'cliente'
+              ? <p className="text-[12px] text-amber-900 bg-amber-50 rounded-lg px-3 py-2 font-semibold">Per ora è una chat interna del team. Per includere il cliente collega il suo account del portale nella Scheda cliente.</p>
+              : <p className="text-[12px] text-[#6b6b6b] font-semibold">Chat interna del team su {acc.name}: richieste di contenuti, materiale, scadenze.</p>}
+          <MktChat messages={(p.chats || {})[acc.id] || []} meUid={p.meUid || ''} otherLabel={acc.kind === 'cliente' && acc.clientUid ? acc.name : 'il team'} canSend={canEdit} onSend={(t) => p.onSendChat?.(acc.id, t)} height="520px" />
+        </div>
       )}
       {tab === 'calendario' && (
         <EditorialCalendar
@@ -810,6 +807,8 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
   accRef.current = acc;
   const merged = () => ({ ...accRef.current, ...panoOf(d), updatedAt: Date.now() } as MktAccount);
   const sites = d.ga4Sites || [];
+  const [editMode, setEditMode] = React.useState(false);
+  const can = canEdit && editMode;
   const set = (c: Partial<MktAccount>) => setD((p) => ({ ...p, ...c }));
   const chs = d.channels || [];
   const ym = ymNow();
@@ -823,7 +822,7 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
   const accTimer = React.useRef<number | undefined>(undefined);
   const accFlush = React.useRef<() => void>(() => {});
   React.useEffect(() => {
-    if (!canEdit || !onSaveAccount || !dirty) return;
+    if (!can || !onSaveAccount || !dirty) return;
     setAccSave('saving');
     window.clearTimeout(accTimer.current);
     accTimer.current = window.setTimeout(() => { onSaveAccount(merged()); setAccSave('saved'); }, 900);
@@ -837,36 +836,41 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
     <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
       {/* Scheda account (PDF §2.2) */}
       <div className="lg:col-span-2 bg-white border border-[#e2e2e2] rounded-[22px] p-5 flex flex-col gap-3">
-        <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Scheda account</p>
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Scheda cliente</p>
+          {canEdit && (editMode
+            ? <button onClick={() => { accFlush.current(); setEditMode(false); }} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#161616] hover:bg-black text-white text-[12px] font-bold cursor-pointer border-none"><CheckCircle2 className="w-4 h-4" /> Fine modifiche</button>
+            : <button onClick={() => setEditMode(true)} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-[#e2e2e2] hover:border-[#161616] text-[#161616] text-[12px] font-bold cursor-pointer"><Pencil className="w-3.5 h-3.5" /> Modifica</button>)}
+        </div>
         <div className="grid grid-cols-2 gap-2.5">
           <label className="flex flex-col gap-1 col-span-2"><span className={lbl}>Nome</span>
-            <input disabled={!canEdit || acc.kind === 'societa'} value={d.name} onChange={(e) => set({ name: e.target.value })} className={inp} /></label>
+            <input disabled={!can || acc.kind === 'societa'} value={d.name} onChange={(e) => set({ name: e.target.value })} className={inp} /></label>
           <label className="flex flex-col gap-1"><span className={lbl}>Obiettivi</span>
-            <input disabled={!canEdit} value={d.goals || ''} onChange={(e) => set({ goals: e.target.value || null })} placeholder="Es. +500 follower, 3 lead/mese" className={inp} /></label>
+            <input disabled={!can} value={d.goals || ''} onChange={(e) => set({ goals: e.target.value || null })} placeholder="Es. +500 follower, 3 lead/mese" className={inp} /></label>
           <label className="flex flex-col gap-1"><span className={lbl}>Target di riferimento</span>
-            <input disabled={!canEdit} value={d.target || ''} onChange={(e) => set({ target: e.target.value || null })} placeholder="Es. 30-55, proprietari immobili Valle d'Itria" className={inp} /></label>
+            <input disabled={!can} value={d.target || ''} onChange={(e) => set({ target: e.target.value || null })} placeholder="Es. 30-55, proprietari immobili Valle d'Itria" className={inp} /></label>
           <label className="flex flex-col gap-1"><span className={lbl}>Tono di voce</span>
-            <input disabled={!canEdit} value={d.tone || ''} onChange={(e) => set({ tone: e.target.value || null })} placeholder="Es. caldo, evocativo, italiano+inglese" className={inp} /></label>
+            <input disabled={!can} value={d.tone || ''} onChange={(e) => set({ tone: e.target.value || null })} placeholder="Es. caldo, evocativo, italiano+inglese" className={inp} /></label>
           <label className="flex flex-col gap-1"><span className={lbl}>Budget marketing mensile €</span>
-            <input disabled={!canEdit} type="number" value={d.budgetMonthly ?? ''} onChange={(e) => set({ budgetMonthly: e.target.value ? Number(e.target.value) : null })} className={inp} /></label>
+            <input disabled={!can} type="number" value={d.budgetMonthly ?? ''} onChange={(e) => set({ budgetMonthly: e.target.value ? Number(e.target.value) : null })} className={inp} /></label>
           <div className="flex flex-col gap-1 col-span-2"><span className={lbl}>Google Analytics · siti web</span>
             <div className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
               <input disabled value="Sito principale" className={inp} />
-              <input disabled={!canEdit} value={d.ga4PropertyId || ''} onChange={(e) => set({ ga4PropertyId: e.target.value || null })} placeholder="ID proprietà, es. 123456789" className={inp} />
+              <input disabled={!can} value={d.ga4PropertyId || ''} onChange={(e) => set({ ga4PropertyId: e.target.value || null })} placeholder="ID proprietà, es. 123456789" className={inp} />
               <span className="w-7" />
             </div>
             {sites.map((st, i) => (
               <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
-                <input disabled={!canEdit} value={st.name} onChange={(e) => set({ ga4Sites: sites.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} placeholder="Nome sito (es. e-commerce)" className={inp} />
-                <input disabled={!canEdit} value={st.propertyId} onChange={(e) => set({ ga4Sites: sites.map((x, j) => (j === i ? { ...x, propertyId: e.target.value } : x)) })} placeholder="ID proprietà GA4" className={inp} />
-                {canEdit ? <button onClick={() => set({ ga4Sites: sites.filter((_, j) => j !== i) })} className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500 cursor-pointer bg-transparent border-none"><Trash2 className="w-3.5 h-3.5" /></button> : <span className="w-7" />}
+                <input disabled={!can} value={st.name} onChange={(e) => set({ ga4Sites: sites.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} placeholder="Nome sito (es. e-commerce)" className={inp} />
+                <input disabled={!can} value={st.propertyId} onChange={(e) => set({ ga4Sites: sites.map((x, j) => (j === i ? { ...x, propertyId: e.target.value } : x)) })} placeholder="ID proprietà GA4" className={inp} />
+                {can ? <button onClick={() => set({ ga4Sites: sites.filter((_, j) => j !== i) })} className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500 cursor-pointer bg-transparent border-none"><Trash2 className="w-3.5 h-3.5" /></button> : <span className="w-7" />}
               </div>
             ))}
-            {canEdit && <button onClick={() => set({ ga4Sites: [...sites, { name: '', propertyId: '' }] })} className="self-start inline-flex items-center gap-1 text-[11.5px] font-bold text-[#161616] cursor-pointer bg-transparent border-none p-0"><Plus className="w-3.5 h-3.5" /> Aggiungi sito</button>}
+            {can && <button onClick={() => set({ ga4Sites: [...sites, { name: '', propertyId: '' }] })} className="self-start inline-flex items-center gap-1 text-[11.5px] font-bold text-[#161616] cursor-pointer bg-transparent border-none p-0"><Plus className="w-3.5 h-3.5" /> Aggiungi sito</button>}
             <span className="text-[11px] text-[#767676] font-semibold">I KPI "Sito web" si aggiornano da soli sommando i siti (utenti, sessioni, % stranieri). ID numerico da GA4 → Amministrazione → Impostazioni proprietà (non il codice "G-…").</span>
           </div>
           <label className="flex flex-col gap-1 col-span-2"><span className={lbl}>Note</span>
-            <textarea disabled={!canEdit} value={d.notes || ''} onChange={(e) => set({ notes: e.target.value || null })} rows={2} className={`${inp} resize-none`} /></label>
+            <textarea disabled={!can} value={d.notes || ''} onChange={(e) => set({ notes: e.target.value || null })} rows={2} className={`${inp} resize-none`} /></label>
         </div>
 
         {/* Canali social */}
@@ -875,16 +879,16 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
           <div className="flex flex-col gap-1.5 mt-1.5">
             {chs.map((c, i) => (
               <div key={i} className="grid grid-cols-[110px_1fr_1fr_auto] gap-1.5 items-center">
-                <input disabled={!canEdit} value={c.platform} onChange={(e) => set({ channels: chs.map((x, j) => j === i ? { ...x, platform: e.target.value } : x) })} placeholder="Instagram" className={inp} />
-                <input disabled={!canEdit} value={c.handle || ''} onChange={(e) => set({ channels: chs.map((x, j) => j === i ? { ...x, handle: e.target.value || null } : x) })} placeholder="@handle" className={inp} />
-                <input disabled={!canEdit} value={c.url || ''} onChange={(e) => set({ channels: chs.map((x, j) => j === i ? { ...x, url: e.target.value || null } : x) })} placeholder="https://…" className={inp} />
+                <input disabled={!can} value={c.platform} onChange={(e) => set({ channels: chs.map((x, j) => j === i ? { ...x, platform: e.target.value } : x) })} placeholder="Instagram" className={inp} />
+                <input disabled={!can} value={c.handle || ''} onChange={(e) => set({ channels: chs.map((x, j) => j === i ? { ...x, handle: e.target.value || null } : x) })} placeholder="@handle" className={inp} />
+                <input disabled={!can} value={c.url || ''} onChange={(e) => set({ channels: chs.map((x, j) => j === i ? { ...x, url: e.target.value || null } : x) })} placeholder="https://…" className={inp} />
                 <div className="flex items-center gap-1">
                   {c.url && safeUrl(c.url) && <a href={safeUrl(c.url)!} target="_blank" rel="noreferrer" className="p-1.5 rounded-lg hover:bg-gray-100 text-[#6b6b6b]"><ExternalLink className="w-3.5 h-3.5" /></a>}
-                  {canEdit && <button onClick={() => set({ channels: chs.filter((_, j) => j !== i) })} className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500 cursor-pointer bg-transparent border-none"><Trash2 className="w-3.5 h-3.5" /></button>}
+                  {can && <button onClick={() => set({ channels: chs.filter((_, j) => j !== i) })} className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500 cursor-pointer bg-transparent border-none"><Trash2 className="w-3.5 h-3.5" /></button>}
                 </div>
               </div>
             ))}
-            {canEdit && <button onClick={() => set({ channels: [...chs, { platform: '', handle: null, url: null }] })} className="self-start inline-flex items-center gap-1 text-[11.5px] font-bold text-[#161616] cursor-pointer bg-transparent border-none p-0"><Plus className="w-3.5 h-3.5" /> Aggiungi canale</button>}
+            {can && <button onClick={() => set({ channels: [...chs, { platform: '', handle: null, url: null }] })} className="self-start inline-flex items-center gap-1 text-[11.5px] font-bold text-[#161616] cursor-pointer bg-transparent border-none p-0"><Plus className="w-3.5 h-3.5" /> Aggiungi canale</button>}
           </div>
         </div>
 
@@ -895,11 +899,11 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
             {d.clientUid ? (
               <div className="flex items-center justify-between gap-2 flex-wrap">
                 <span className="text-[13px] font-bold text-[#161616] inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600" /> Collegato a {portalUsers.find((u) => u.uid === d.clientUid)?.name || 'account portale'}{portalUsers.find((u) => u.uid === d.clientUid)?.email ? ` · ${portalUsers.find((u) => u.uid === d.clientUid)?.email}` : ''}</span>
-                {canEdit && <button onClick={() => set({ clientUid: null })} className="px-3 py-1.5 rounded-lg bg-white border border-[#e2e2e2] text-[12px] font-bold cursor-pointer">Scollega</button>}
+                {can && <button onClick={() => set({ clientUid: null })} className="px-3 py-1.5 rounded-lg bg-white border border-[#e2e2e2] text-[12px] font-bold cursor-pointer">Scollega</button>}
               </div>
             ) : (
               <>
-                <select disabled={!canEdit} value="" onChange={(e) => e.target.value && set({ clientUid: e.target.value })} className={inp}>
+                <select disabled={!can} value="" onChange={(e) => e.target.value && set({ clientUid: e.target.value })} className={inp}>
                   <option value="">Scegli l'account del cliente…</option>
                   {[...portalUsers].sort((a, b) => a.name.localeCompare(b.name)).map((u) => <option key={u.uid} value={u.uid}>{u.name}{u.email ? ` · ${u.email}` : ''}</option>)}
                 </select>
@@ -912,16 +916,16 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
         {/* Liberatoria + stato */}
         <div className="flex items-center gap-4 flex-wrap pt-1">
           <label className="inline-flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" disabled={!canEdit} checked={!!d.liberatoria} onChange={(e) => set({ liberatoria: e.target.checked })} className="w-4 h-4 accent-[#161616]" />
+            <input type="checkbox" disabled={!can} checked={!!d.liberatoria} onChange={(e) => set({ liberatoria: e.target.checked })} className="w-4 h-4 accent-[#161616]" />
             <span className="text-[12.5px] font-bold text-[#161616]">Liberatoria pubblicazione firmata</span>
           </label>
           <label className="inline-flex items-center gap-2 cursor-pointer">
-            <input type="checkbox" disabled={!canEdit} checked={d.active !== false} onChange={(e) => set({ active: e.target.checked })} className="w-4 h-4 accent-[#161616]" />
+            <input type="checkbox" disabled={!can} checked={d.active !== false} onChange={(e) => set({ active: e.target.checked })} className="w-4 h-4 accent-[#161616]" />
             <span className="text-[12.5px] font-bold text-[#161616]">Account gestito attivamente</span>
           </label>
         </div>
 
-        {canEdit && (
+        {can && (
           <div className="flex items-center gap-2 pt-1">
             <span className="inline-flex items-center gap-1.5 text-[12px] font-bold">
               {accSave === 'saving' ? <><Loader2 className="w-3.5 h-3.5 animate-spin text-[#6b6b6b]" /><span className="text-[#6b6b6b]">Salvataggio…</span></>
@@ -1302,6 +1306,41 @@ const SpeseTab: React.FC<{
           </div>
         ))}
       </div>
+
+      {(() => {
+        const y = ym.slice(0, 4);
+        const months = Array.from({ length: 12 }, (_, i) => `${y}-${pad(i + 1)}`);
+        const perM = months.map((m) => { const v = mine.filter((e) => (e.date || '').slice(0, 7) === m).reduce((t, e) => t + (e.amount || 0), 0); return v || null; });
+        const yearRows = mine.filter((e) => (e.date || '').slice(0, 4) === y);
+        const byCat = EXP_CATEGORIES.map((c) => ({ ...c, v: yearRows.filter((e) => e.category === c.id).reduce((t, e) => t + (e.amount || 0), 0) })).filter((c) => c.v > 0).sort((a, b) => b.v - a.v);
+        const maxC = Math.max(1, ...byCat.map((c) => c.v));
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-3">
+            <div className="bg-white border border-[#e2e2e2] rounded-[20px] p-4">
+              <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] mb-2">Spese {y} mese per mese</p>
+              <KpiChart
+                series={[
+                  { id: 'spese', label: 'Spese', color: '#161616', mode: 'barre', vals: perM, scaleGroup: 's' },
+                  ...(acc.budgetMonthly ? [{ id: 'budget', label: 'Budget mensile', color: '#a3a3a3', mode: 'linea' as KpiSeriesMode, vals: months.map(() => acc.budgetMonthly as number), scaleGroup: 's' }] : []),
+                ]}
+                labels={months.map((m) => new Date(`${m}-15T12:00:00`).toLocaleDateString('it-IT', { month: 'short' }))}
+                title={`Spese marketing ${acc.name} ${y}`} fileName={`Spese ${acc.name} ${y}`.replace(/[^\w\- ]+/g, '')}
+                focus={Number(ym.slice(5)) - 1} onFocus={(i) => setYm(months[i])}
+              />
+            </div>
+            <div className="bg-white border border-[#e2e2e2] rounded-[20px] p-4 flex flex-col gap-2.5">
+              <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Per categoria · {y}</p>
+              {byCat.length === 0 ? <p className="text-[12.5px] text-[#8f8f8f]">Nessuna spesa quest'anno.</p> : byCat.map((c) => (
+                <div key={c.id} className="flex flex-col gap-1">
+                  <div className="flex items-center justify-between text-[12.5px]"><span className="font-bold text-[#161616]">{c.label}</span><span className="font-bold text-[#555]">{eur(c.v)} · {Math.round((c.v / Math.max(1, yearTot)) * 100)}%</span></div>
+                  <div className="h-2 rounded-full bg-[#f0f0f0] overflow-hidden"><div className="h-full bg-[#161616]" style={{ width: `${(c.v / maxC) * 100}%` }} /></div>
+                </div>
+              ))}
+              {acc.budgetMonthly ? <p className="text-[11.5px] text-[#6b6b6b] mt-1">Budget annuo {eur(acc.budgetMonthly * 12)} · usato {Math.round((yearTot / (acc.budgetMonthly * 12)) * 100)}%</p> : null}
+            </div>
+          </div>
+        );
+      })()}
 
       {canEdit && (
         <div className="bg-white border border-[#e2e2e2] rounded-[20px] p-4 grid grid-cols-2 md:grid-cols-[150px_1fr_110px_auto] gap-2 items-end">
