@@ -34,7 +34,7 @@ import CampagneTab, { effectiveStatus } from './MktCampagne';
 import ArchivioTab from './MktArchivio';
 import MktPresentazione from './MktPresentazione';
 import MktChat from './MktChat';
-import KpiChart, { KpiScorecards, kfmt, type KpiSeries, type KpiSeriesMode, type KpiCardData } from './KpiChart';
+import KpiChart, { KpiScorecards, KpiSmallMultiples, EXTRA_COLORS, kfmt, type KpiSeries, type KpiSeriesMode, type KpiCardData } from './KpiChart';
 import HubCestino from './HubCestino';
 import { PeriodSelect } from './PeriodSelect';
 import { eur, safeUrl } from '../utils';
@@ -920,6 +920,9 @@ const KpiGrid: React.FC<{
   // Vista professionale: scheda selezionata → grafico principale; confronto facoltativo.
   const [focusKey, setFocusKey] = React.useState(metrics[0].key);
   const [compare, setCompare] = React.useState<{ pf: MktKpiPlatform; key: string } | null>(null);
+  const [extra, setExtra] = React.useState<string[]>([]);       // altre metriche della piattaforma nel grafico
+  const [view, setView] = React.useState<'grafico' | 'tutti'>('grafico');
+  const toggleExtra = (k: string) => setExtra((v) => (v.includes(k) ? v.filter((x) => x !== k) : v.length >= 4 ? v : [...v, k]));
   const [chartType, setChartType] = React.useState<'barre' | 'linea'>('barre');
   const [showPrev, setShowPrev] = React.useState(true);
   const [focusIdx, setFocusIdx] = React.useState<number>(() => {
@@ -986,8 +989,9 @@ const KpiGrid: React.FC<{
   const hasPrevYear = prevYearVals.some((v) => v != null);
   const series: KpiSeries[] = [
     { id: 'main', label: `${metricLabel(pf, focusKey)} ${year}`, color: '#161616', mode: chartType, vals: months.map((ym) => valFor(pf, focusKey, ym)), scaleGroup: 'main' },
-    ...(showPrev && hasPrevYear ? [{ id: 'prev', label: `${metricLabel(pf, focusKey)} ${year - 1}`, color: '#161616', mode: chartType, vals: prevYearVals, scaleGroup: 'main', faded: true } as KpiSeries] : []),
-    ...(compare ? [{ id: 'cmp', label: `${compare.pf === pf ? '' : `${pfLabel(compare.pf)} · `}${metricLabel(compare.pf, compare.key)}`, color: '#4338ca', mode: 'linea' as KpiSeriesMode, vals: months.map((ym) => valFor(compare.pf, compare.key, ym)), scaleGroup: 'cmp' }] : []),
+    ...extra.filter((k) => k !== focusKey).map((k, i) => ({ id: `x-${k}`, label: metricLabel(pf, k), color: EXTRA_COLORS[extra.indexOf(k) % EXTRA_COLORS.length], mode: 'linea' as KpiSeriesMode, vals: months.map((ym) => valFor(pf, k, ym)), scaleGroup: `x-${k}` })),
+    ...(showPrev && hasPrevYear && !extra.length ? [{ id: 'prev', label: `${metricLabel(pf, focusKey)} ${year - 1}`, color: '#161616', mode: chartType, vals: prevYearVals, scaleGroup: 'main', faded: true } as KpiSeries] : []),
+    ...(compare ? [{ id: 'cmp', label: `${compare.pf === pf ? '' : `${pfLabel(compare.pf)} · `}${metricLabel(compare.pf, compare.key)}`, color: '#7c3aed', mode: 'linea' as KpiSeriesMode, vals: months.map((ym) => valFor(compare.pf, compare.key, ym)), scaleGroup: 'cmp' }] : []),
   ];
   const mainVals = series[0].vals.filter((v): v is number => v != null);
   const totalYear = mainVals.reduce((a, b) => a + b, 0);
@@ -1039,10 +1043,22 @@ const KpiGrid: React.FC<{
         <span className="text-[11.5px] text-[#767676] font-semibold">Tocca una scheda per vederla nel grafico · tocca un mese nel grafico per cambiare mese</span>
       </div>
 
-      <KpiScorecards cards={cards} selected={focusKey} prevLabel={ymShort(prevYmOf(focusYm))} onSelect={setFocusKey} />
+      <KpiScorecards cards={cards} selected={focusKey} prevLabel={ymShort(prevYmOf(focusYm))} onSelect={(k) => { setFocusKey(k); setExtra((v) => v.filter((x) => x !== k)); setView('grafico'); }} extra={extra} onToggleExtra={toggleExtra} />
+
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px]">
+          {([['grafico', 'Grafico'], ['tutti', 'Tutti i grafici']] as const).map(([v, l]) => (
+            <button key={v} onClick={() => setView(v)} className={`text-[12px] font-bold px-3 py-1 rounded-full cursor-pointer border-none ${view === v ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}>{l}</button>
+          ))}
+        </div>
+        {view === 'grafico' && <span className="text-[11.5px] text-[#767676] font-semibold">Con il <b>+</b> sulle schede aggiungi altre voci al grafico (fino a 4)</span>}
+      </div>
+
+      {view === 'tutti' && <KpiSmallMultiples cards={cards} labels={months.map(monthShort)} focusIdx={focusIdx} onOpen={(k) => { setFocusKey(k); setExtra([]); setView('grafico'); }} />}
+
 
       {/* Grafico principale della metrica scelta */}
-      <div className="bg-white border border-[#e2e2e2] rounded-[20px] p-4 flex flex-col gap-3">
+      {view === 'grafico' && <div className="bg-white border border-[#e2e2e2] rounded-[20px] p-4 flex flex-col gap-3">
         <div className="flex items-start justify-between gap-3 flex-wrap">
           <div>
             <p className="text-[16px] font-black text-[#161616]">{metricLabel(pf, focusKey)} <span className="text-[#8f8f8f] font-bold">· {pfLabel(pf)} {year}</span></p>
@@ -1071,8 +1087,9 @@ const KpiGrid: React.FC<{
             </select>
           </div>
         </div>
-        <KpiChart series={series} labels={months.map(monthShort)} title={`${acc.name} · ${pfLabel(pf)} · ${metricLabel(pf, focusKey)} ${year}`} fileName={`KPI ${acc.name} ${metricLabel(pf, focusKey)} ${year}`.replace(/[^\w\- ]+/g, '')} showAvg focus={focusIdx} onFocus={setFocusIdx} />
-      </div>
+        <KpiChart series={series} labels={months.map(monthShort)} title={`${acc.name} · ${pfLabel(pf)} · ${metricLabel(pf, focusKey)} ${year}`} fileName={`KPI ${acc.name} ${metricLabel(pf, focusKey)} ${year}`.replace(/[^\w\- ]+/g, '')} showAvg={!extra.length} focus={focusIdx} onFocus={setFocusIdx} />
+        {extra.length > 0 && <p className="text-[11.5px] text-[#767676]">Ogni voce ha la sua scala: valori esatti passando col mouse. <button onClick={() => setExtra([])} className="font-bold text-[#161616] underline bg-transparent border-none cursor-pointer p-0">Torna alla voce singola</button></p>}
+      </div>}
 
       <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] -mb-1">Dati mensili {canEdit ? '· inserimento' : ''}</p>
       {/* Tabella mensile editabile con delta */}

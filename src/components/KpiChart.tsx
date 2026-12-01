@@ -9,7 +9,7 @@
  *    media e, se scelta, una seconda voce sull'asse destro. "Esporta PNG" per le presentazioni.
  */
 import React from 'react';
-import { Download, TrendingUp, TrendingDown, Minus } from 'lucide-react';
+import { Download, TrendingUp, TrendingDown, Minus, Plus, Check } from 'lucide-react';
 
 export type KpiSeriesMode = 'barre' | 'linea' | 'puntini';
 export interface KpiSeries {
@@ -33,7 +33,10 @@ export const kfmt = (v: number) => (Math.abs(v) >= 100000 ? `${Math.round(v / 10
 // ============================================================================ Schede
 export interface KpiCardData { key: string; label: string; value: number | null; prev: number | null; spark: (number | null)[]; unit?: string }
 
-export const KpiScorecards: React.FC<{ cards: KpiCardData[]; selected: string; prevLabel: string; onSelect: (key: string) => void }> = ({ cards, selected, prevLabel, onSelect }) => (
+/** Colori delle voci aggiunte al grafico (la principale è nera). */
+export const EXTRA_COLORS = ['#4338ca', '#059669', '#b45309', '#e11d48'];
+
+export const KpiScorecards: React.FC<{ cards: KpiCardData[]; selected: string; prevLabel: string; onSelect: (key: string) => void; extra?: string[]; onToggleExtra?: (key: string) => void }> = ({ cards, selected, prevLabel, onSelect, extra = [], onToggleExtra }) => (
   <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-2.5">
     {cards.map((c) => {
       const delta = c.value != null && c.prev != null ? c.value - c.prev : null;
@@ -41,9 +44,16 @@ export const KpiScorecards: React.FC<{ cards: KpiCardData[]; selected: string; p
       const up = delta != null && delta > 0, down = delta != null && delta < 0;
       const mx = Math.max(1, ...c.spark.map((v) => v ?? 0));
       const on = c.key === selected;
+      const xi = extra.indexOf(c.key);
+      const xc = xi >= 0 ? EXTRA_COLORS[xi % EXTRA_COLORS.length] : null;
       return (
-        <button key={c.key} onClick={() => onSelect(c.key)} className={`text-left bg-white rounded-[16px] p-3 cursor-pointer transition-all flex flex-col gap-1.5 min-w-0 ${on ? 'border-2 border-[#161616] shadow-md' : 'border border-[#e2e2e2] hover:border-[#c0c0c0] shadow-sm'}`}>
-          <span className="text-[11px] font-bold text-[#767676] truncate">{c.label}</span>
+        <div key={c.key} role="button" onClick={() => onSelect(c.key)} className={`relative text-left bg-white rounded-[16px] p-3 cursor-pointer transition-all flex flex-col gap-1.5 min-w-0 ${on ? 'border-2 border-[#161616] shadow-md' : xc ? 'border-2 shadow-sm' : 'border border-[#e2e2e2] hover:border-[#c0c0c0] shadow-sm'}`} style={xc && !on ? { borderColor: xc } : undefined}>
+          <span className="text-[11px] font-bold text-[#767676] truncate pr-6">{c.label}</span>
+          {onToggleExtra && !on && (
+            <button onClick={(e) => { e.stopPropagation(); onToggleExtra(c.key); }} title={xc ? 'Togli dal grafico' : 'Aggiungi al grafico insieme alla voce principale'} className="absolute top-2 right-2 w-6 h-6 rounded-full flex items-center justify-center cursor-pointer border-none" style={{ background: xc || '#f1f1ef', color: xc ? '#fff' : '#555' }}>
+              {xc ? <Check className="w-3.5 h-3.5" /> : <Plus className="w-3.5 h-3.5" />}
+            </button>
+          )}
           <span className="text-[22px] font-black text-[#161616] leading-none">{c.value == null ? '—' : `${kfmt(c.value)}${c.unit || ''}`}</span>
           <span className={`inline-flex items-center gap-1 text-[11px] font-extrabold ${up ? 'text-emerald-600' : down ? 'text-rose-500' : 'text-[#a0a0a0]'}`}>
             {up ? <TrendingUp className="w-3.5 h-3.5" /> : down ? <TrendingDown className="w-3.5 h-3.5" /> : <Minus className="w-3.5 h-3.5" />}
@@ -51,9 +61,35 @@ export const KpiScorecards: React.FC<{ cards: KpiCardData[]; selected: string; p
           </span>
           <svg viewBox="0 0 120 28" className="w-full h-7" preserveAspectRatio="none">
             {c.spark.map((v, i) => v == null ? null : (
-              <rect key={i} x={i * 10 + 1.5} y={28 - Math.max(1.5, (v / mx) * 26)} width={7} height={Math.max(1.5, (v / mx) * 26)} rx={1.5} fill={on ? '#161616' : '#c9c9c9'} />
+              <rect key={i} x={i * 10 + 1.5} y={28 - Math.max(1.5, (v / mx) * 26)} width={7} height={Math.max(1.5, (v / mx) * 26)} rx={1.5} fill={on ? '#161616' : xc || '#c9c9c9'} />
             ))}
           </svg>
+        </div>
+      );
+    })}
+  </div>
+);
+
+// ============================================================================ Tutti i grafici
+/** Piccoli multipli: un grafico per metrica, ognuno con la sua scala. Clic = apri da solo. */
+export const KpiSmallMultiples: React.FC<{ cards: KpiCardData[]; labels: string[]; focusIdx?: number | null; onOpen: (key: string) => void }> = ({ cards, labels, focusIdx, onOpen }) => (
+  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+    {cards.map((c) => {
+      const mx = niceMax(Math.max(0, ...c.spark.map((v) => v ?? 0)));
+      const vals = c.spark.filter((v): v is number => v != null);
+      const w = 300, h = 120, pl = 34, pb = 16, pw = w - pl - 4, ph = h - pb - 6, sl = pw / labels.length;
+      return (
+        <button key={c.key} onClick={() => onOpen(c.key)} className="text-left bg-white border border-[#e2e2e2] rounded-[16px] p-3 cursor-pointer hover:border-[#161616] hover:shadow-md transition-all flex flex-col gap-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="text-[12.5px] font-extrabold text-[#161616] truncate">{c.label}</span>
+            <span className="text-[16px] font-black text-[#161616]">{c.value == null ? '—' : `${kfmt(c.value)}${c.unit || ''}`}</span>
+          </div>
+          <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-auto" style={{ fontFamily: 'Arial, sans-serif' }}>
+            {[0, 0.5, 1].map((t) => <g key={t}><line x1={pl} x2={w - 4} y1={6 + ph - t * ph} y2={6 + ph - t * ph} stroke="#f0f0f0" /><text x={pl - 4} y={6 + ph - t * ph + 3} textAnchor="end" fontSize="9" fill="#a0a0a0">{kfmt(mx * t)}</text></g>)}
+            {c.spark.map((v, i) => v == null ? null : <rect key={i} x={pl + i * sl + sl * 0.18} y={6 + ph - (v / mx) * ph} width={sl * 0.64} height={Math.max(1, (v / mx) * ph)} rx={2} fill={i === focusIdx ? '#161616' : '#9a9a9a'} />)}
+            {labels.map((l, i) => i % 2 === 0 ? <text key={i} x={pl + (i + 0.5) * sl} y={h - 3} textAnchor="middle" fontSize="9" fill="#a0a0a0">{l}</text> : null)}
+          </svg>
+          <span className="text-[11px] text-[#8f8f8f] font-semibold">{vals.length ? `media ${kfmt(Math.round((vals.reduce((a, b) => a + b, 0) / vals.length) * 10) / 10)} · max ${kfmt(Math.max(...vals))}` : 'nessun dato'}</span>
         </button>
       );
     })}
