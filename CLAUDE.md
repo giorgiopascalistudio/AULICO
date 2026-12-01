@@ -639,6 +639,14 @@ reporting/redditività, integrazioni esterne
   e **`mktClientIndex`** in `firebase-rules.json`: **ripubblicare le regole**, altrimenti chat e
   collegamento falliscono. **Più siti GA4** per cliente: `MktAccount.ga4Sites[]`; `automation/
   socialKpi.mjs` somma le proprietà (stranieri pesati sulle sessioni).
+  **Portale clienti terzi (01/12)**: specchio **`mktPortal/<accountId>`** scritto dallo studio (effetto in App:
+  post −60/+120 gg e campagne non in bozza, solo campi divulgabili) → pannello `MktPortalPanel` nel portale
+  (Chat · Calendario sola lettura · Approvazioni campagne con anteprima). Risposta cliente in
+  `mktPortal/<acc>/responses/<campId>` → lo studio la applica (`clientResponse`, approvata = clientApprovedAt,
+  modifiche = torna in bozza). ⚠️ Il portale NON può scrivere notifiche allo studio (regole `notifications`):
+  le genera lo studio per sé (effetto mktNotifyRef, id deterministici). Regole `mktPortal` pubblicate via CLI.
+  **KPI**: grafico misto `KpiChart.tsx` (fino a 3 voci a scelta anche di piattaforme diverse, barre/linea/
+  puntini, asse sx/dx con scale reali, Esporta PNG) al posto del grafico "tutte le metriche indicizzate".
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
   Marketing; nelle società operative resta `mkt-calendario` ma in **sola lettura** (consultazione).
   ⚠️ **Centro Marketing (§22-septies)** — la sezione Marketing di Strategico è stata RISTRUTTURATA
