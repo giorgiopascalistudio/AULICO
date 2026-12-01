@@ -8,7 +8,8 @@
  * (GA4 → Amministrazione → Gestione accesso alla proprietà → aggiungi l'email
  * `client_email` della service account come Viewer).
  *
- * Per ogni account marketing (`mktAccounts/<id>`) che ha impostato `ga4PropertyId`,
+ * Per ogni account marketing (`mktAccounts/<id>`) che ha impostato `ga4PropertyId` e/o altri siti in
+ * `ga4Sites[]` (più siti per cliente: le metriche si SOMMANO, la % stranieri è pesata sulle sessioni),
  * aggiorna il mese corrente (e il precedente nei primi 3 giorni del mese, per i
  * dati che arrivano in ritardo). Scrive SOLO le metriche oggettive di GA4, in
  * MERGE con l'inserimento manuale: le altre voci (es. "lead") restano.
@@ -40,8 +41,11 @@ const GA4_API_KEYS = ['utentiAttivi', 'nuoviUtenti', 'sessioni', 'interazioni', 
 export async function syncGa4Kpis(db, serviceAccount) {
   const snap = await db.ref('mktAccounts').get();
   const accounts = Object.values(snap.val() || {}).filter(Boolean);
-  const targets = accounts.filter((a) => a.ga4PropertyId && String(a.ga4PropertyId).replace(/\D/g, ''));
-  if (!targets.length) { console.log('GA4: nessun account con ga4PropertyId — salto.'); return; }
+  const propsOf = (a) => [a.ga4PropertyId, ...((a.ga4Sites || []).map((x) => x && x.propertyId))]
+    .map((p) => String(p || '').replace(/\D/g, '')).filter(Boolean)
+    .filter((p, i, arr) => arr.indexOf(p) === i);
+  const targets = accounts.filter((a) => propsOf(a).length);
+  if (!targets.length) { console.log('GA4: nessun account con proprietà GA4 — salto.'); return; }
 
   const client = new BetaAnalyticsDataClient({
     credentials: { client_email: serviceAccount.client_email, private_key: serviceAccount.private_key },
@@ -53,37 +57,45 @@ export async function syncGa4Kpis(db, serviceAccount) {
   if (now.getDate() <= 3) months.push(ymOf(new Date(now.getFullYear(), now.getMonth() - 1, 1)));
 
   for (const acc of targets) {
-    const propId = String(acc.ga4PropertyId).replace(/\D/g, '');
-    const property = `properties/${propId}`;
+    const props = propsOf(acc);
     for (const ym of months) {
       try {
         const { startDate, endDate } = monthRange(ym);
-        // 1) metriche aggregate
-        const [rep] = await client.runReport({
-          property,
-          dateRanges: [{ startDate, endDate }],
-          metrics: GA4_METRICS.map((m) => ({ name: m.api })),
-        });
-        const row = rep.rows?.[0];
         const fetched = {};
-        GA4_METRICS.forEach((m, i) => {
-          const v = row?.metricValues?.[i]?.value;
-          fetched[m.key] = v == null ? null : Number(v);
-        });
-        // 2) % stranieri = sessioni non-Italia / sessioni totali
-        const [geo] = await client.runReport({
-          property,
-          dateRanges: [{ startDate, endDate }],
-          dimensions: [{ name: 'country' }],
-          metrics: [{ name: 'sessions' }],
-        });
-        let tot = 0, italia = 0;
-        (geo.rows || []).forEach((r) => {
-          const c = r.dimensionValues?.[0]?.value || '';
-          const s = Number(r.metricValues?.[0]?.value || 0);
-          tot += s;
-          if (c === 'Italy' || c === 'Italia') italia += s;
-        });
+        let tot = 0, italia = 0, okProps = 0;
+        for (const propId of props) {
+          const property = `properties/${propId}`;
+          try {
+            // 1) metriche aggregate (sommate tra i siti)
+            const [rep] = await client.runReport({
+              property,
+              dateRanges: [{ startDate, endDate }],
+              metrics: GA4_METRICS.map((m) => ({ name: m.api })),
+            });
+            const row = rep.rows?.[0];
+            GA4_METRICS.forEach((m, i) => {
+              const v = row?.metricValues?.[i]?.value;
+              if (v != null) fetched[m.key] = (fetched[m.key] || 0) + Number(v);
+            });
+            // 2) sessioni per paese (per la % stranieri pesata)
+            const [geo] = await client.runReport({
+              property,
+              dateRanges: [{ startDate, endDate }],
+              dimensions: [{ name: 'country' }],
+              metrics: [{ name: 'sessions' }],
+            });
+            (geo.rows || []).forEach((r) => {
+              const c = r.dimensionValues?.[0]?.value || '';
+              const sx = Number(r.metricValues?.[0]?.value || 0);
+              tot += sx;
+              if (c === 'Italy' || c === 'Italia') italia += sx;
+            });
+            okProps++;
+          } catch (e) {
+            console.error(`GA4 errore proprietà ${propId} (${acc.id} ${ym}):`, e?.message || e);
+          }
+        }
+        if (!okProps) continue;
         fetched.stranieriPct = tot > 0 ? Math.round(((tot - italia) / tot) * 1000) / 10 : null;
 
         // MERGE con l'esistente: preserva le voci manuali (es. lead) e le note.
@@ -95,7 +107,7 @@ export async function syncGa4Kpis(db, serviceAccount) {
           id, accountId: acc.id, platform: 'sito', ym, metrics,
           notes: cur.notes ?? null, source: 'ga4', syncedAt: Date.now(), updatedAt: Date.now(),
         });
-        console.log(`GA4 ok: ${acc.name || acc.id} ${ym} — utenti ${fetched.utentiAttivi ?? '—'}, sessioni ${fetched.sessioni ?? '—'}, stranieri ${fetched.stranieriPct ?? '—'}%`);
+        console.log(`GA4 ok: ${acc.name || acc.id} ${ym} (${okProps} sit${okProps === 1 ? 'o' : 'i'}) — utenti ${fetched.utentiAttivi ?? '—'}, sessioni ${fetched.sessioni ?? '—'}, stranieri ${fetched.stranieriPct ?? '—'}%`);
       } catch (e) {
         console.error(`GA4 errore ${acc.id} ${ym}:`, e?.message || e);
       }

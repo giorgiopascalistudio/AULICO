@@ -1318,6 +1318,10 @@ export interface MktAccount {
   budgetMonthly?: number | null;   // budget marketing mensile (€)
   reviewUrl?: string | null;       // link "lascia una recensione" (Google/Trustpilot…) usato in Altro→Recensioni
   ga4PropertyId?: string | null;   // ID numerico proprietà Google Analytics 4 (sito) → KPI "Sito web" automatici
+  /** Altri siti del cliente con Google Analytics (oltre a ga4PropertyId): il sync somma i siti. */
+  ga4Sites?: { name: string; propertyId: string }[];
+  /** Account del PORTALE del cliente (users/<uid>, ruolo cliente): chat e, in futuro, calendario/approvazioni. */
+  clientUid?: string | null;
   notes?: string | null;
   /** Campagne pubblicitarie a pagamento dell'account (scheda Campagne). */
   campaigns?: MktPaidCampaign[];
@@ -1376,6 +1380,14 @@ export interface MktAdCreative {
   description?: string;
   cta?: string;
   url?: string;
+}
+/** Messaggio della chat Marketing studio ↔ cliente terzo (nodo `mktChat/<accountId>/<id>`). */
+export interface MktChatMessage {
+  id: string;
+  from: string;          // uid autore
+  fromName?: string | null;
+  text: string;
+  at: number;
 }
 /** Data importante dell'account (dentro MktAccount.importantDates). */
 export interface MktImportantDate {

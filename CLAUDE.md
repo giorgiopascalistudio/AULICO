@@ -621,6 +621,24 @@ reporting/redditività, integrazioni esterne
   immagini inline ridotte 1600px, video/file grandi via link; "Usa in un post"). Campagne e date
   vivono dentro `mktAccounts`: NESSUNA regola nuova. Calendario: al rilascio su un altro giorno compare
   il popup **Sposta qui / Copia qui** (niente più Alt/Ctrl).
+  **Aggiornamento 01/12 (sera)**: Area con 5 box società su una riga, clienti terzi a griglia/elenco
+  + ricerca, riquadro "Account senza programmazione" cliccabile (filtro; il box "Richiede attenzione"
+  è stato tolto, le date in arrivo stanno sulle card). **Report cliente** (`MktPresentazione.tsx`):
+  slide 16:9 dai dati dell'account (sintesi, KPI per piattaforma, contenuti, campagne, spese,
+  prossimi passi, conclusioni anche con AI) → Stampa/PDF o PowerPoint (pptxgenjs). **Archivio stile
+  Drive** (`MktArchivio.tsx`): cartelle annidate = `mktAssets` con `kind:'cartella'` + `parentId`,
+  cartelle base create alla prima apertura, ⋮ rinomina/sposta/scarica/elimina, drag nelle cartelle,
+  griglia/elenco, ricerca, anteprima. **Campagne complete** (`MktCampagne.tsx`): editor a 6 passaggi
+  (obiettivo+budget giornaliero/totale, pubblico, posizionamenti, inserzioni con creatività
+  dall'Archivio + anteprima + link UTM, programmazione con approvazione cliente e checklist,
+  risultati con CTR/CPC/CPL/CPM); stato effettivo programmata→attiva→conclusa; avvio/fine nel
+  calendario. **Chat cliente + portale**: `MktAccount.clientUid` (collegato dalla Panoramica, che ora
+  salva SOLO i suoi campi sopra l'account più recente) + indice `mktClientIndex/<uid>/<accountId>`;
+  messaggi in **`mktChat/<accountId>/<id>`** (`MktChat.tsx`, scheda Chat nel workspace e riquadro
+  "Marketing · Strategico" nella home del portale; notifiche reciproche). ⚠️ Nodi NUOVI **`mktChat`**
+  e **`mktClientIndex`** in `firebase-rules.json`: **ripubblicare le regole**, altrimenti chat e
+  collegamento falliscono. **Più siti GA4** per cliente: `MktAccount.ga4Sites[]`; `automation/
+  socialKpi.mjs` somma le proprietà (stranieri pesati sulle sessioni).
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
   Marketing; nelle società operative resta `mkt-calendario` ma in **sola lettura** (consultazione).
   ⚠️ **Centro Marketing (§22-septies)** — la sezione Marketing di Strategico è stata RISTRUTTURATA

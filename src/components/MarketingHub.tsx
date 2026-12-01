@@ -25,13 +25,14 @@ import type {
   MktAccount, MktKpiEntry, MktKpiPlatform, MktExpense, MktMonthlyReport,
   EditorialPost, EditorialPhase, SocMktItem, Quote, TrashItem,
   MktContact, MktCantierePhoto, MktOutreach, MktOutreachKind, MktOutreachRecipient,
-  ClientRecord, Project, PriceItem, QuoteClientChoice, MktAsset,
+  ClientRecord, Project, PriceItem, QuoteClientChoice, MktAsset, MktChatMessage,
 } from '../types';
 import MktPreventivi from './MktPreventivi';
 import { DateTab, upcomingDates, daysUntil } from './MktCampagneDate';
 import CampagneTab, { effectiveStatus } from './MktCampagne';
 import ArchivioTab from './MktArchivio';
 import MktPresentazione from './MktPresentazione';
+import MktChat from './MktChat';
 import HubCestino from './HubCestino';
 import { PeriodSelect } from './PeriodSelect';
 import { eur, safeUrl } from '../utils';
@@ -156,6 +157,11 @@ interface Props {
   onShareQuote?: (q: Quote) => void;
   onSaveClient?: (c: ClientRecord) => void;
   onSavePriceList?: (arr: PriceItem[]) => void;
+  // Chat con i clienti terzi (nodo mktChat) + account portale collegabili
+  chats?: Record<string, MktChatMessage[]>;
+  meUid?: string;
+  portalUsers?: { uid: string; name: string; email?: string | null }[];
+  onSendChat?: (accountId: string, text: string) => void;
   // Archivio contenuti (nodo mktAssets)
   assets?: MktAsset[];
   onSaveAsset?: (a: MktAsset) => void;
@@ -166,9 +172,10 @@ interface Props {
   onTrashDeleteForever?: (t: TrashItem) => void;
 }
 
-type WsTab = 'panoramica' | 'calendario' | 'workflow' | 'kpi' | 'campagne' | 'date' | 'archivio' | 'spese' | 'report' | 'eventi' | 'blog' | 'altro';
+type WsTab = 'panoramica' | 'chat' | 'calendario' | 'workflow' | 'kpi' | 'campagne' | 'date' | 'archivio' | 'spese' | 'report' | 'eventi' | 'blog' | 'altro';
 const WS_TABS: { id: WsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'panoramica', label: 'Panoramica', icon: LayoutGrid },
+  { id: 'chat', label: 'Chat', icon: MessageCircle },
   { id: 'calendario', label: 'Calendario', icon: CalendarIcon },
   { id: 'workflow', label: 'Workflow', icon: ListChecks },
   { id: 'kpi', label: 'KPI', icon: BarChart3 },
@@ -574,7 +581,7 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
       </div>
       <div className="flex">
         <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px] flex-wrap">
-          {WS_TABS.map(({ id, label, icon: Icon }) => (
+          {WS_TABS.filter((t) => t.id !== 'chat' || acc.kind === 'cliente').map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => onTab(id)} className={`inline-flex items-center gap-1.5 text-[12px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer border-none ${tab === id ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}>
               <Icon className="w-3.5 h-3.5" /> {label}
             </button>
@@ -592,6 +599,20 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
 
       {presOpen && <MktPresentazione acc={acc} posts={accPosts} kpi={p.kpi} expenses={p.expenses} metricLabels={KPI_METRICS} onClose={() => setPresOpen(false)} />}
       {tab === 'panoramica' && <PanoramicaTab {...p} />}
+      {tab === 'chat' && acc.kind === 'cliente' && (
+        acc.clientUid ? (
+          <div className="flex flex-col gap-2">
+            <p className="text-[12px] text-[#6b6b6b] font-semibold">Chat con {acc.name}: il cliente la vede nel suo portale e riceve una notifica a ogni messaggio.</p>
+            <MktChat messages={(p.chats || {})[acc.id] || []} meUid={p.meUid || ''} otherLabel={acc.name} canSend={canEdit} onSend={(t) => p.onSendChat?.(acc.id, t)} height="520px" />
+          </div>
+        ) : (
+          <div className="bg-white border border-dashed border-[#e2e2e2] rounded-[24px] p-10 text-center">
+            <MessageCircle className="w-8 h-8 text-gray-300 mx-auto mb-3" />
+            <p className="text-[13.5px] text-[#6b6b6b] font-semibold">Collega prima l'account del portale del cliente.</p>
+            <button onClick={() => onTab('panoramica')} className="mt-3 px-3.5 py-2 rounded-xl bg-[#161616] text-white text-[12.5px] font-bold cursor-pointer border-none">Vai alla Panoramica</button>
+          </div>
+        )
+      )}
       {tab === 'calendario' && (
         <EditorialCalendar
           posts={posts}
@@ -649,16 +670,23 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
 };
 
 // ---------------------------------------------------------------- Panoramica
-const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc, posts, expenses, canEdit, onSaveAccount, onDeleteAccount }) => {
+/** Campi gestiti dalla Panoramica: si salvano SOLO questi, sopra la versione più recente dell'account. */
+const PANO_FIELDS = ['name', 'goals', 'target', 'tone', 'budgetMonthly', 'ga4PropertyId', 'ga4Sites', 'notes', 'channels', 'liberatoria', 'active', 'clientUid'] as const;
+const panoOf = (a: MktAccount) => Object.fromEntries(PANO_FIELDS.map((k) => [k, (a as any)[k] ?? (k === 'channels' || k === 'ga4Sites' ? [] : null)]));
+const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc, posts, expenses, canEdit, onSaveAccount, onDeleteAccount, portalUsers = [] }) => {
   const [d, setD] = React.useState<MktAccount>({ ...acc, channels: acc.channels || [] });
   React.useEffect(() => setD({ ...acc, channels: acc.channels || [] }), [acc.id]); // eslint-disable-line
+  const accRef = React.useRef(acc);
+  accRef.current = acc;
+  const merged = () => ({ ...accRef.current, ...panoOf(d), updatedAt: Date.now() } as MktAccount);
+  const sites = d.ga4Sites || [];
   const set = (c: Partial<MktAccount>) => setD((p) => ({ ...p, ...c }));
   const chs = d.channels || [];
   const ym = ymNow();
   const mine = postsOf(acc, posts);
   const monthPosts = mine.filter((p) => p.dateISO.slice(0, 7) === ym);
   const monthSpend = expenses.filter((e) => e.accountId === acc.id && (e.date || '').slice(0, 7) === ym).reduce((s, e) => s + (e.amount || 0), 0);
-  const dirty = JSON.stringify(d) !== JSON.stringify({ ...acc, channels: acc.channels || [] });
+  const dirty = JSON.stringify(panoOf(d)) !== JSON.stringify(panoOf(acc));
   // Salvataggio automatico della scheda (come i KPI): debounce mentre si scrive +
   // salvataggio all'uscita, così nessun dato inserito va perso (segnalazione Rosa).
   const [accSave, setAccSave] = React.useState<'idle' | 'saving' | 'saved'>('idle');
@@ -668,11 +696,11 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
     if (!canEdit || !onSaveAccount || !dirty) return;
     setAccSave('saving');
     window.clearTimeout(accTimer.current);
-    accTimer.current = window.setTimeout(() => { onSaveAccount({ ...d, updatedAt: Date.now() }); setAccSave('saved'); }, 900);
+    accTimer.current = window.setTimeout(() => { onSaveAccount(merged()); setAccSave('saved'); }, 900);
     return () => window.clearTimeout(accTimer.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [d]);
-  accFlush.current = () => { if (canEdit && onSaveAccount && dirty) onSaveAccount({ ...d, updatedAt: Date.now() }); };
+  accFlush.current = () => { if (canEdit && onSaveAccount && dirty) onSaveAccount(merged()); };
   React.useEffect(() => () => accFlush.current(), []);
 
   return (
@@ -691,9 +719,22 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
             <input disabled={!canEdit} value={d.tone || ''} onChange={(e) => set({ tone: e.target.value || null })} placeholder="Es. caldo, evocativo, italiano+inglese" className={inp} /></label>
           <label className="flex flex-col gap-1"><span className={lbl}>Budget marketing mensile €</span>
             <input disabled={!canEdit} type="number" value={d.budgetMonthly ?? ''} onChange={(e) => set({ budgetMonthly: e.target.value ? Number(e.target.value) : null })} className={inp} /></label>
-          <label className="flex flex-col gap-1 col-span-2"><span className={lbl}>Google Analytics · ID proprietà GA4 (sito)</span>
-            <input disabled={!canEdit} value={d.ga4PropertyId || ''} onChange={(e) => set({ ga4PropertyId: e.target.value || null })} placeholder="Es. 123456789 — solo numeri" className={inp} />
-            <span className="text-[11px] text-[#767676] font-semibold">Collegalo per aggiornare in automatico i KPI del canale "Sito web" (utenti, sessioni, % stranieri). ID numerico da GA4 → Amministrazione → Impostazioni proprietà (non il codice "G-…").</span></label>
+          <div className="flex flex-col gap-1 col-span-2"><span className={lbl}>Google Analytics · siti web</span>
+            <div className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
+              <input disabled value="Sito principale" className={inp} />
+              <input disabled={!canEdit} value={d.ga4PropertyId || ''} onChange={(e) => set({ ga4PropertyId: e.target.value || null })} placeholder="ID proprietà, es. 123456789" className={inp} />
+              <span className="w-7" />
+            </div>
+            {sites.map((st, i) => (
+              <div key={i} className="grid grid-cols-[1fr_1fr_auto] gap-1.5 items-center">
+                <input disabled={!canEdit} value={st.name} onChange={(e) => set({ ga4Sites: sites.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)) })} placeholder="Nome sito (es. e-commerce)" className={inp} />
+                <input disabled={!canEdit} value={st.propertyId} onChange={(e) => set({ ga4Sites: sites.map((x, j) => (j === i ? { ...x, propertyId: e.target.value } : x)) })} placeholder="ID proprietà GA4" className={inp} />
+                {canEdit ? <button onClick={() => set({ ga4Sites: sites.filter((_, j) => j !== i) })} className="p-1.5 rounded-lg hover:bg-rose-50 text-rose-500 cursor-pointer bg-transparent border-none"><Trash2 className="w-3.5 h-3.5" /></button> : <span className="w-7" />}
+              </div>
+            ))}
+            {canEdit && <button onClick={() => set({ ga4Sites: [...sites, { name: '', propertyId: '' }] })} className="self-start inline-flex items-center gap-1 text-[11.5px] font-bold text-[#161616] cursor-pointer bg-transparent border-none p-0"><Plus className="w-3.5 h-3.5" /> Aggiungi sito</button>}
+            <span className="text-[11px] text-[#767676] font-semibold">I KPI "Sito web" si aggiornano da soli sommando i siti (utenti, sessioni, % stranieri). ID numerico da GA4 → Amministrazione → Impostazioni proprietà (non il codice "G-…").</span>
+          </div>
           <label className="flex flex-col gap-1 col-span-2"><span className={lbl}>Note</span>
             <textarea disabled={!canEdit} value={d.notes || ''} onChange={(e) => set({ notes: e.target.value || null })} rows={2} className={`${inp} resize-none`} /></label>
         </div>
@@ -716,6 +757,27 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
             {canEdit && <button onClick={() => set({ channels: [...chs, { platform: '', handle: null, url: null }] })} className="self-start inline-flex items-center gap-1 text-[11.5px] font-bold text-[#161616] cursor-pointer bg-transparent border-none p-0"><Plus className="w-3.5 h-3.5" /> Aggiungi canale</button>}
           </div>
         </div>
+
+        {/* Portale del cliente: collega l'account con cui entra nel portale (chat) */}
+        {acc.kind === 'cliente' && (
+          <div className="rounded-[14px] border border-[#e6e6e6] bg-[#fafaf8] p-3 flex flex-col gap-2">
+            <span className={lbl}>Portale del cliente</span>
+            {d.clientUid ? (
+              <div className="flex items-center justify-between gap-2 flex-wrap">
+                <span className="text-[13px] font-bold text-[#161616] inline-flex items-center gap-2"><CheckCircle2 className="w-4 h-4 text-emerald-600" /> Collegato a {portalUsers.find((u) => u.uid === d.clientUid)?.name || 'account portale'}{portalUsers.find((u) => u.uid === d.clientUid)?.email ? ` · ${portalUsers.find((u) => u.uid === d.clientUid)?.email}` : ''}</span>
+                {canEdit && <button onClick={() => set({ clientUid: null })} className="px-3 py-1.5 rounded-lg bg-white border border-[#e2e2e2] text-[12px] font-bold cursor-pointer">Scollega</button>}
+              </div>
+            ) : (
+              <>
+                <select disabled={!canEdit} value="" onChange={(e) => e.target.value && set({ clientUid: e.target.value })} className={inp}>
+                  <option value="">Scegli l'account del cliente…</option>
+                  {[...portalUsers].sort((a, b) => a.name.localeCompare(b.name)).map((u) => <option key={u.uid} value={u.uid}>{u.name}{u.email ? ` · ${u.email}` : ''}</option>)}
+                </select>
+                <span className="text-[11px] text-[#767676] font-semibold">Il cliente si registra dal sito come "Cliente" o "Azienda"; poi lo scegli qui. Da quel momento vede la chat con Strategico nel suo portale.</span>
+              </>
+            )}
+          </div>
+        )}
 
         {/* Liberatoria + stato */}
         <div className="flex items-center gap-4 flex-wrap pt-1">

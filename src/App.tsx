@@ -111,7 +111,7 @@ import {
   SocMktItem,
   FiscaleItem,
   EditorialPost,
-  MktAccount,
+  MktAccount, MktChatMessage,
   MktKpiEntry,
   MktExpense,
   MktMonthlyReport,
@@ -463,6 +463,10 @@ export default function App() {
   const [editorialPosts, setEditorialPosts] = useState<Record<string, EditorialPost>>({});
   // Centro Marketing (Strategico): account gestiti + KPI + spese + report mensili
   const [mktAccounts, setMktAccounts] = useState<Record<string, MktAccount>>({});
+  // Chat Marketing studio ↔ cliente terzo: accountId → (msgId → messaggio)
+  const [mktChat, setMktChat] = useState<Record<string, Record<string, MktChatMessage>>>({});
+  // Portale: account marketing collegati a me (mktClientIndex/<uid>: accountId → nome)
+  const [myMktAccounts, setMyMktAccounts] = useState<Record<string, string>>({});
   const [mktKpi, setMktKpi] = useState<Record<string, MktKpiEntry>>({});
   const [mktExpenses, setMktExpenses] = useState<Record<string, MktExpense>>({});
   const [mktReports, setMktReports] = useState<Record<string, MktMonthlyReport>>({});
@@ -2088,6 +2092,7 @@ export default function App() {
       add('socMkt', setSocMkt);
       add('editorialPosts', setEditorialPosts);
       add('mktAccounts', setMktAccounts);
+      add('mktChat', setMktChat);
       add('mktKpi', setMktKpi);
       add('mktExpenses', setMktExpenses);
       add('mktReports', setMktReports);
@@ -2218,6 +2223,17 @@ export default function App() {
       // Preventivi condivisi dallo studio (preventivo interattivo)
       subs.push(watchNode(`clientQuotes/${currentUser.uid}`, (v) => setMyClientQuotes(v || {}), () => {}));
       subs.push(watchNode(`clientProposte/${currentUser.uid}`, (v) => setMyProposte(v || {}), () => {}));
+      // Marketing (clienti terzi di Strategico): i miei account → la loro chat
+      const chatSubs: Record<string, () => void> = {};
+      subs.push(watchNode(`mktClientIndex/${currentUser.uid}`, (v) => {
+        const idx: Record<string, string> = v || {};
+        setMyMktAccounts(idx);
+        Object.keys(idx).forEach((acc) => {
+          if (chatSubs[acc]) return;
+          chatSubs[acc] = watchNode(`mktChat/${acc}`, (m) => setMktChat((prev) => ({ ...prev, [acc]: m || {} })), () => {});
+          subs.push(chatSubs[acc]);
+        });
+      }, () => {}));
       // Vetrina Unico pubblicata (snapshot pubblici, leggibili da ogni autenticato)
       subs.push(watchNode('unicoShowcase', (v) => setUnicoShowcase(v || {}), () => {}));
       // Le mie posizioni da investitore (sola lettura, scritte dallo studio)
@@ -4285,8 +4301,31 @@ export default function App() {
   // ---- Centro Marketing (mktAccounts / mktKpi / mktExpenses / mktReports) ----
   const handleSaveMktAccount = (a: MktAccount) => {
     const enriched: MktAccount = { ...a, updatedAt: Date.now(), createdAt: a.createdAt || Date.now() };
+    // Collegamento al portale: indice inverso mktClientIndex/<uid>/<accountId> (il portale elenca i suoi account)
+    const prevUid = mktAccounts[a.id]?.clientUid || null;
+    const nextUid = a.clientUid || null;
+    if (prevUid && prevUid !== nextUid) removeNode(`mktClientIndex/${prevUid}/${a.id}`).catch(() => {});
+    if (nextUid && (prevUid !== nextUid || mktAccounts[a.id]?.name !== a.name)) {
+      writeNode(`mktClientIndex/${nextUid}/${a.id}`, a.name).catch(() => showToast('Collegamento portale non salvato (ripubblica le regole Firebase).', 'err'));
+      if (prevUid !== nextUid) pushNotification(nextUid, { type: 'marketing', title: 'Strategico ti ha attivato la chat marketing', body: `Puoi scrivere al team marketing per "${a.name}" dal tuo portale.`, link: null });
+    }
     setMktAccounts((prev) => ({ ...prev, [a.id]: enriched }));
     writeNode(`mktAccounts/${a.id}`, enriched).catch(() => showToast('Errore account marketing (controlla regole).', 'err'));
+  };
+  // Chat Marketing: scrive il messaggio + notifica l'altra parte
+  const handleSendMktChat = (accountId: string, text: string) => {
+    if (!currentUser) return;
+    const id = `mc-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    const msg: MktChatMessage = { id, from: currentUser.uid, fromName: currentUser.name || null, text, at: Date.now() };
+    setMktChat((prev) => ({ ...prev, [accountId]: { ...(prev[accountId] || {}), [id]: msg } }));
+    writeNode(`mktChat/${accountId}/${id}`, msg).catch(() => showToast('Messaggio non inviato (ripubblica le regole Firebase).', 'err'));
+    const isPortal = currentUser.role === 'cliente' || currentUser.role === 'partner';
+    const accName = mktAccounts[accountId]?.name || myMktAccounts[accountId] || 'cliente';
+    if (isPortal) notifyStudio({ type: 'marketing', title: `Nuovo messaggio da ${accName}`, body: text.slice(0, 120), link: '#strategico' }, currentUser.uid);
+    else {
+      const uid = mktAccounts[accountId]?.clientUid;
+      if (uid) pushNotification(uid, { type: 'marketing', title: 'Nuovo messaggio da Strategico', body: text.slice(0, 120), link: null });
+    }
   };
   const handleDeleteMktAccount = (id: string) => {
     const a = mktAccounts[id];
@@ -5830,6 +5869,8 @@ export default function App() {
         clientRequests={Object.values(clientRequests)}
         onCreateClientRequest={handleCreateClientRequest}
         clientQuotes={Object.values(myClientQuotes).sort((a: any, b: any) => (b.sharedAt || 0) - (a.sharedAt || 0))}
+        mktChats={Object.entries(myMktAccounts).map(([id, name]) => ({ id, name, messages: Object.values(mktChat[id] || {}) }))}
+        onSendMktChat={handleSendMktChat}
         onQuoteChoice={handleClientQuoteChoice}
         proposte={Object.values(myProposte).filter((x: any) => x && x.title).sort((a: any, b: any) => (b.sentAt || 0) - (a.sentAt || 0))}
         onAnswerProposta={handleAnswerProposta}
@@ -6608,6 +6649,10 @@ export default function App() {
                   onShareQuote={handleShareQuote}
                   onSaveClient={handleSaveClient}
                   onSavePriceList={(canEditFinance || canEditCommerce) ? savePriceList : undefined}
+                  chats={Object.fromEntries(Object.entries(mktChat).map(([k, v]) => [k, Object.values(v || {})]))}
+                  meUid={currentUser.uid}
+                  portalUsers={Object.values(users).filter((u: any) => u && u.role === 'cliente' && u.status === 'approved').map((u: any) => ({ uid: u.uid, name: u.name || u.email || 'Cliente', email: u.email || null }))}
+                  onSendChat={handleSendMktChat}
                   assets={Object.values(mktAssets)}
                   onSaveAsset={handleSaveMktAsset}
                   onDeleteAsset={handleDeleteMktAsset}
