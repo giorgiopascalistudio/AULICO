@@ -1326,26 +1326,56 @@ export interface MktAccount {
   createdAt: number;
   updatedAt?: number;
 }
-/** Campagna pubblicitaria a pagamento (dentro MktAccount.campaigns). */
+/** Campagna pubblicitaria a pagamento (dentro MktAccount.campaigns), strutturata come Meta/Google Ads. */
 export interface MktPaidCampaign {
   id: string;
   name: string;
   platform?: string | null;
   goal?: string | null;
-  status: 'bozza' | 'attiva' | 'pausa' | 'conclusa';
+  /** programmata → diventa attiva all'avvio (stato effettivo calcolato in MktCampagne.tsx). */
+  status: 'bozza' | 'approvazione' | 'programmata' | 'attiva' | 'pausa' | 'conclusa';
+  offer?: string | null;              // messaggio chiave / offerta
   start?: string | null;
+  startTime?: string | null;
   end?: string | null;
+  endTime?: string | null;
+  schedule?: string | null;           // fasce orarie (testo)
+  budgetType?: 'giornaliero' | 'totale';
   budget?: number | null;
+  audience?: {
+    location?: string; radiusKm?: number | null; ageMin?: number | null; ageMax?: number | null;
+    gender?: 'tutti' | 'uomini' | 'donne'; interests?: string; languages?: string; custom?: string; keywords?: string;
+  };
+  placements?: string[];              // vuoto = automatici
+  ads?: MktAdCreative[];
+  tracking?: string | null;
+  utmCampaign?: string | null;
+  clientApprovedAt?: number | null;
   spent?: number | null;
   /** Quota dello speso già registrata nelle Spese dell'account (evita doppioni). */
   spentRegistered?: number | null;
   impressions?: number | null;
+  reach?: number | null;
   clicks?: number | null;
   leads?: number | null;
+  conversions?: number | null;
+  messages?: number | null;
   link?: string | null;
   notes?: string | null;
   createdAt: number;
   updatedAt?: number;
+}
+/** Inserzione (variante creativa) di una campagna. */
+export interface MktAdCreative {
+  id: string;
+  name: string;
+  format: 'immagine' | 'carosello' | 'video' | 'storia' | 'testo';
+  media?: { url: string; name?: string }[];
+  primaryText?: string;
+  headline?: string;
+  description?: string;
+  cta?: string;
+  url?: string;
 }
 /** Data importante dell'account (dentro MktAccount.importantDates). */
 export interface MktImportantDate {
@@ -2119,7 +2149,7 @@ export interface MktContract {
 // ============================================================
 // Strategico — Produzione (Blocco B): asset library, kanban deliverable, proofing.
 // ============================================================
-export type MktAssetKind = 'immagine' | 'video' | 'documento' | 'link';
+export type MktAssetKind = 'immagine' | 'video' | 'documento' | 'link' | 'cartella';
 /** Cartella dell'archivio contenuti dell'Area Marketing. */
 export type MktAssetFolder = 'foto' | 'video' | 'grafiche' | 'brand' | 'documenti' | 'altro';
 // Asset della libreria media — nodo mktAssets/<id>.
@@ -2135,7 +2165,10 @@ export interface MktAsset {
   /** Archivio dell'Area Marketing: account proprietario + cartella + immagine inline ridotta. */
   accountId?: string | null;
   folder?: MktAssetFolder | null;
+  /** Cartella che contiene l elemento (archivio stile Drive; null = radice). */
+  parentId?: string | null;
   data?: string | null;
+  size?: number | null;
   note?: string | null;
   by?: string | null;
   createdAt: number;

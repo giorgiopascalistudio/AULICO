@@ -28,7 +28,8 @@ import type {
   ClientRecord, Project, PriceItem, QuoteClientChoice, MktAsset,
 } from '../types';
 import MktPreventivi from './MktPreventivi';
-import { CampagneTab, DateTab, upcomingDates, daysUntil } from './MktCampagneDate';
+import { DateTab, upcomingDates, daysUntil } from './MktCampagneDate';
+import CampagneTab, { effectiveStatus } from './MktCampagne';
 import ArchivioTab from './MktArchivio';
 import MktPresentazione from './MktPresentazione';
 import HubCestino from './HubCestino';
@@ -600,12 +601,18 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
           initialChannel={acc.id}
           lockChannel
           importProjects={p.importProjects || []}
-          marks={upcomingDates(acc).map((r) => ({ dateISO: r.next, label: r.d.title }))}
+          marks={[
+            ...upcomingDates(acc).map((r) => ({ dateISO: r.next, label: r.d.title })),
+            ...(acc.campaigns || []).filter((c) => c.status !== 'bozza' && effectiveStatus(c) !== 'conclusa').flatMap((c) => [
+              ...(c.start ? [{ dateISO: c.start, label: `▶ Avvio ${c.name}` }] : []),
+              ...(c.end ? [{ dateISO: c.end, label: `■ Fine ${c.name}` }] : []),
+            ]),
+          ]}
           onSave={p.onSavePost}
           onDelete={p.onDeletePost}
         />
       )}
-      {tab === 'campagne' && <CampagneTab acc={acc} canEdit={canEdit} onSaveAccount={p.onSaveAccount} onSaveExpense={p.onSaveExpense} />}
+      {tab === 'campagne' && <CampagneTab acc={acc} canEdit={canEdit} assets={p.assets || []} onSaveAccount={p.onSaveAccount} onSaveExpense={p.onSaveExpense} />}
       {tab === 'date' && <DateTab acc={acc} canEdit={canEdit} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} />}
       {tab === 'archivio' && (
         <ArchivioTab
