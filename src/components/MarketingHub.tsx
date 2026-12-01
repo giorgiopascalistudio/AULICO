@@ -21,17 +21,21 @@ import {
   CalendarHeart, FolderOpen,
   Search, List,
   ChevronLeft, ChevronRight,
+  Users,
+  Bell,
 } from 'lucide-react';
 import type {
   MktAccount, MktKpiEntry, MktKpiPlatform, MktExpense, MktMonthlyReport,
   EditorialPost, EditorialPhase, SocMktItem, Quote, TrashItem,
   MktContact, MktCantierePhoto, MktOutreach, MktOutreachKind, MktOutreachRecipient,
-  ClientRecord, Project, PriceItem, QuoteClientChoice, MktAsset, MktChatMessage,
+  ClientRecord, Project, PriceItem, QuoteClientChoice, MktAsset, MktChatMessage, MktClientContact,
 } from '../types';
 import MktPreventivi from './MktPreventivi';
 import { DateTab, upcomingDates, daysUntil } from './MktCampagneDate';
 import CampagneTab, { effectiveStatus } from './MktCampagne';
 import ArchivioTab from './MktArchivio';
+import RubricaTab from './MktRubrica';
+import NotificheTab, { buildMktNotifs } from './MktNotifiche';
 import MktPresentazione from './MktPresentazione';
 import MktChat from './MktChat';
 import KpiChart, { KpiScorecards, KpiSmallMultiples, EXTRA_COLORS, kfmt, type KpiSeries, type KpiSeriesMode, type KpiCardData } from './KpiChart';
@@ -162,6 +166,14 @@ interface Props {
   meUid?: string;
   portalUsers?: { uid: string; name: string; email?: string | null }[];
   onSendChat?: (accountId: string, text: string) => void;
+  // Rubrica dell'account (i clienti del cliente)
+  clientContacts?: MktClientContact[];
+  onSaveClientContact?: (c: MktClientContact) => void;
+  onSaveClientContacts?: (list: MktClientContact[]) => void;
+  onDeleteClientContact?: (accountId: string, id: string) => void;
+  // Notifiche per account: "letto fino a" dell'utente
+  mktSeen?: Record<string, number>;
+  onSeen?: (accountId: string, at: number) => void;
   // Archivio contenuti (nodo mktAssets)
   assets?: MktAsset[];
   onSaveAsset?: (a: MktAsset) => void;
@@ -172,9 +184,10 @@ interface Props {
   onTrashDeleteForever?: (t: TrashItem) => void;
 }
 
-type WsTab = 'panoramica' | 'chat' | 'calendario' | 'workflow' | 'kpi' | 'campagne' | 'date' | 'archivio' | 'spese' | 'report' | 'eventi' | 'blog' | 'recensioni';
+type WsTab = 'panoramica' | 'rubrica' | 'notifiche' | 'chat' | 'calendario' | 'workflow' | 'kpi' | 'campagne' | 'date' | 'archivio' | 'spese' | 'report' | 'eventi' | 'blog' | 'recensioni';
 const WS_TABS: { id: WsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'panoramica', label: 'Scheda cliente', icon: LayoutGrid },
+  { id: 'rubrica', label: 'Rubrica', icon: Users },
   { id: 'chat', label: 'Chat', icon: MessageCircle },
   { id: 'calendario', label: 'Calendario', icon: CalendarIcon },
   { id: 'workflow', label: 'Workflow', icon: ListChecks },
@@ -195,7 +208,7 @@ const WS_GROUPS: { id: string; label: string; tabs: WsTab[] }[] = [
   { id: 'analisi', label: 'Analisi', tabs: ['kpi', 'spese'] },
   { id: 'report', label: 'Report', tabs: ['report'] },
 ];
-const groupOf = (t: WsTab) => WS_GROUPS.find((g) => g.tabs.includes(t)) || WS_GROUPS[0];
+const groupOf = (t: WsTab) => WS_GROUPS.find((g) => g.tabs.includes(t)) || null;
 
 // ============================================================================
 export const MarketingHub: React.FC<Props> = (props) => {
@@ -279,8 +292,9 @@ export const MarketingHub: React.FC<Props> = (props) => {
 // ============================================================================
 const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOpenCestino?: () => void; onOpenPreventivi?: () => void }> = ({
   accounts, posts, expenses, quotes, reports, rubrica, color = '#b45309', canEdit = false,
-  onSaveAccount, onSaveReport, onOpen, onOpenCestino, onOpenPreventivi,
+  onSaveAccount, onSaveReport, onOpen, onOpenCestino, onOpenPreventivi, ...rest
 }) => {
+  const props = rest as Props;
   const [adding, setAdding] = React.useState(false);
   const [showReport, setShowReport] = React.useState(false);
   const t = todayISO();
@@ -308,6 +322,10 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
     .filter((a) => !onlyNoPlan || noPlanIds.has(a.id))
     .filter((a) => !cliQ.trim() || a.name.toLowerCase().includes(cliQ.trim().toLowerCase()));
   /** Data importante entro il preavviso (mostrata sulla card al posto del vecchio box avvisi). */
+  const unreadOf = (a: MktAccount) => {
+    const seen = (props.mktSeen || {})[a.id] || 0;
+    return buildMktNotifs(a, { meUid: props.meUid || '', messages: (props.chats || {})[a.id] || [], assets: props.assets || [], photos: props.cantierePhotos || [], posts: postsOf(a, posts) }).filter((n) => n.at > seen).length;
+  };
   const soonOf = (a: MktAccount) => {
     const r = upcomingDates(a, 60).filter((x) => daysUntil(x.next) <= (x.d.remindDays ?? 14)).sort((x, y) => x.next.localeCompare(y.next))[0];
     if (!r) return null;
@@ -386,7 +404,7 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
           <p className="text-[12.5px] text-[#767676] bg-white border border-[#e2e2e2] rounded-[20px] p-4 text-center">Tutte le società hanno contenuti programmati.</p>
         ) : (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {societaShown.map((a) => <AccountCard key={a.id} acc={a} h={health[a.id]} soon={soonOf(a)} onOpen={onOpen} />)}
+            {societaShown.map((a) => <AccountCard key={a.id} acc={a} h={health[a.id]} soon={soonOf(a)} unread={unreadOf(a)} onOpen={onOpen} />)}
           </div>
         )}
       </div>
@@ -417,7 +435,7 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
           <p className="text-[13px] text-[#767676] bg-white border border-[#e2e2e2] rounded-[20px] p-6 text-center">{onlyNoPlan && !cliQ.trim() ? 'Tutti i clienti hanno contenuti programmati.' : `Nessun cliente trovato per "${cliQ}".`}</p>
         ) : cliView === 'griglia' ? (
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-            {cliShown.map((a) => <AccountCard key={a.id} acc={a} h={health[a.id]} soon={soonOf(a)} onOpen={onOpen} />)}
+            {cliShown.map((a) => <AccountCard key={a.id} acc={a} h={health[a.id]} soon={soonOf(a)} unread={unreadOf(a)} onOpen={onOpen} />)}
           </div>
         ) : (
           <div className="bg-white border border-[#e2e2e2] rounded-[20px] overflow-hidden">
@@ -482,7 +500,7 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
   );
 };
 
-const AccountCard: React.FC<{ acc: MktAccount; h?: ReturnType<typeof healthOf>; soon?: string | null; onOpen: (id: string) => void }> = ({ acc, h, soon, onOpen }) => {
+const AccountCard: React.FC<{ acc: MktAccount; h?: ReturnType<typeof healthOf>; soon?: string | null; unread?: number; onOpen: (id: string) => void }> = ({ acc, h, soon, unread = 0, onOpen }) => {
   const st = HEALTH[h?.state || 'regolare'];
   const inactive = acc.active === false;
   return (
@@ -493,6 +511,7 @@ const AccountCard: React.FC<{ acc: MktAccount; h?: ReturnType<typeof healthOf>; 
       <span className="inline-flex items-center gap-2 min-w-0">
         <span className="w-3 h-3 rounded-full shrink-0" style={{ background: dotOf(acc) }} />
         <b className="text-[14px] text-[#161616] truncate">{acc.name}</b>
+        {unread > 0 && <span title={`${unread} notifiche nuove`} className="ml-auto min-w-[18px] h-[18px] px-1 rounded-full bg-[#e11d48] text-white text-[10.5px] font-extrabold flex items-center justify-center shrink-0">{unread}</span>}
       </span>
       <span className="self-start text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full" style={{ color: st.color, background: st.bg }}>{st.label}</span>
       <div className="flex flex-col gap-0.5 text-[11.5px] text-[#6b6b6b] font-semibold">
@@ -563,6 +582,19 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
   const noLib = acc.kind === 'cliente' && !acc.liberatoria;
   const accChannel = [{ key: acc.id, label: acc.name, color: dotOf(acc) }];
   const accPosts = postsOf(acc, posts);
+  const notifs = React.useMemo(() => buildMktNotifs(acc, { meUid: p.meUid || '', messages: (p.chats || {})[acc.id] || [], assets: p.assets || [], photos: p.cantierePhotos || [], posts: accPosts }), [acc, p.meUid, p.chats, p.assets, p.cantierePhotos, accPosts]);
+  const [seenLocal, setSeenLocal] = React.useState<number | null>(null);
+  const seenAt = seenLocal ?? (p.mktSeen || {})[acc.id] ?? 0;
+  const [seenView, setSeenView] = React.useState(0);       // soglia mostrata mentre si legge
+  const unread = notifs.filter((n) => n.at > seenAt).length;
+  React.useEffect(() => {
+    if (tab !== 'notifiche') return;
+    setSeenView(seenAt);
+    const now = Date.now();
+    setSeenLocal(now);
+    p.onSeen?.(acc.id, now);
+  }, [tab, acc.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const contactsN = (p.clientContacts || []).filter((c) => c.accountId === acc.id).length;
 
   return (
     <div className="flex flex-col gap-4 text-left">
@@ -584,11 +616,15 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
             </p>
           </div>
         </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <button onClick={() => onTab('rubrica')} className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12.5px] font-bold cursor-pointer border ${tab === 'rubrica' ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white text-[#161616] border-[#e2e2e2] hover:border-[#161616]'}`}><Users className="w-4 h-4" /> Rubrica{contactsN ? <span className={tab === 'rubrica' ? 'text-white/60' : 'text-[#a0a0a0]'}>{contactsN}</span> : null}</button>
+          <button onClick={() => onTab('notifiche')} className={`relative inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-[12.5px] font-bold cursor-pointer border ${tab === 'notifiche' ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white text-[#161616] border-[#e2e2e2] hover:border-[#161616]'}`}><Bell className="w-4 h-4" /> Notifiche{unread > 0 && tab !== 'notifiche' && <span className="min-w-[18px] h-[18px] px-1 rounded-full bg-[#e11d48] text-white text-[10.5px] font-extrabold flex items-center justify-center">{unread}</span>}</button>
+        </div>
       </div>
       <div className="flex flex-col gap-2">
         <div className="flex items-center gap-1 flex-wrap">
           {WS_GROUPS.map((g, gi) => {
-            const on = groupOf(tab).id === g.id;
+            const on = groupOf(tab)?.id === g.id;
             return (
               <React.Fragment key={g.id}>
                 {gi > 0 && <ChevronRight className="w-3.5 h-3.5 text-[#c0c0c0]" />}
@@ -597,9 +633,9 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
             );
           })}
         </div>
-        {groupOf(tab).tabs.length > 1 && (
+        {(groupOf(tab)?.tabs.length || 0) > 1 && (
           <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px] flex-wrap self-start">
-            {groupOf(tab).tabs.filter((t) => t !== 'chat' || acc.kind === 'cliente').map((id) => {
+            {groupOf(tab)!.tabs.filter((t) => t !== 'chat' || acc.kind === 'cliente').map((id) => {
               const t = WS_TABS.find((x) => x.id === id)!;
               const Icon = t.icon;
               return (
@@ -621,6 +657,8 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
       )}
 
       {tab === 'panoramica' && <PanoramicaTab {...p} />}
+      {tab === 'notifiche' && <NotificheTab acc={acc} items={notifs} seenAt={seenView} onOpen={(t) => onTab(t as WsTab)} />}
+      {tab === 'rubrica' && <RubricaTab acc={acc} canEdit={canEdit} contacts={(p.clientContacts || []).filter((c) => c.accountId === acc.id)} onSave={p.onSaveClientContact} onSaveMany={p.onSaveClientContacts} onDelete={p.onDeleteClientContact ? (id) => p.onDeleteClientContact!(acc.id, id) : undefined} />}
       {tab === 'chat' && acc.kind === 'cliente' && (
         acc.clientUid ? (
           <div className="flex flex-col gap-2">
@@ -659,7 +697,7 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
       {tab === 'date' && (
         <div className="flex flex-col gap-6">
           <DateTab acc={acc} canEdit={canEdit} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} />
-          <div className="border-t border-[#e6e6e6] pt-5"><AltroTab only="ricorrenza" acc={acc} canEdit={canEdit} contacts={p.contacts || []} cantierePhotos={[]} outreach={p.outreach || []} onSaveOutreach={p.onSaveOutreach} onDeleteOutreach={p.onDeleteOutreach} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} /></div>
+          <div className="border-t border-[#e6e6e6] pt-5"><AltroTab ownContacts={(p.clientContacts || []).filter((c) => c.accountId === acc.id)} only="ricorrenza" acc={acc} canEdit={canEdit} contacts={p.contacts || []} cantierePhotos={[]} outreach={p.outreach || []} onSaveOutreach={p.onSaveOutreach} onDeleteOutreach={p.onDeleteOutreach} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} /></div>
         </div>
       )}
       {tab === 'archivio' && (
@@ -690,16 +728,17 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
           saved={(p.reports || []).find((r) => r.id === `${acc.id}__pres`) || null}
           canEdit={canEdit}
           onSaveReport={p.onSaveReport}
+          onSaveAsset={p.onSaveAsset}
         />
       )}
       {tab === 'eventi' && <ExtrasTab acc={acc} kindTab="eventi" extras={p.extras} canEdit={canEdit} onSave={p.onSaveExtra} onDelete={p.onDeleteExtra} />}
       {tab === 'blog' && (
         <div className="flex flex-col gap-6">
           <ExtrasTab acc={acc} kindTab="blog" extras={p.extras} canEdit={canEdit} onSave={p.onSaveExtra} onDelete={p.onDeleteExtra} />
-          <div className="border-t border-[#e6e6e6] pt-5"><AltroTab only="newsletter" acc={acc} canEdit={canEdit} contacts={p.contacts || []} cantierePhotos={[]} outreach={p.outreach || []} onSaveOutreach={p.onSaveOutreach} onDeleteOutreach={p.onDeleteOutreach} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} /></div>
+          <div className="border-t border-[#e6e6e6] pt-5"><AltroTab ownContacts={(p.clientContacts || []).filter((c) => c.accountId === acc.id)} only="newsletter" acc={acc} canEdit={canEdit} contacts={p.contacts || []} cantierePhotos={[]} outreach={p.outreach || []} onSaveOutreach={p.onSaveOutreach} onDeleteOutreach={p.onDeleteOutreach} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} /></div>
         </div>
       )}
-      {tab === 'recensioni' && <AltroTab only="recensione" acc={acc} canEdit={canEdit} contacts={p.contacts || []} cantierePhotos={[]} outreach={p.outreach || []} onSaveOutreach={p.onSaveOutreach} onDeleteOutreach={p.onDeleteOutreach} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} />}
+      {tab === 'recensioni' && <AltroTab ownContacts={(p.clientContacts || []).filter((c) => c.accountId === acc.id)} only="recensione" acc={acc} canEdit={canEdit} contacts={p.contacts || []} cantierePhotos={[]} outreach={p.outreach || []} onSaveOutreach={p.onSaveOutreach} onDeleteOutreach={p.onDeleteOutreach} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} />}
     </div>
   );
 };
@@ -1479,6 +1518,8 @@ interface AltroProps {
   onSavePost?: (p: EditorialPost) => void;
   /** Mostra un solo strumento (senza la barra): usato dalle schede Blog, Date importanti e Recensioni. */
   only?: AltroTool;
+  /** Rubrica dell'account: i destinatari dei clienti terzi vengono SOLO da qui. */
+  ownContacts?: MktClientContact[];
 }
 type AltroTool = 'newsletter' | 'ricorrenza' | 'recensione';
 const ALTRO_TOOLS: { id: AltroTool; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
@@ -1493,10 +1534,18 @@ const AltroTab: React.FC<AltroProps> = (props) => {
   const tool = props.only || toolSel;
   const isSoc = acc.kind === 'societa';
   // Destinatari con consenso, appartenenti alla società (per gli account-società).
-  const audience = React.useMemo(
-    () => contacts.filter((c) => c.category !== 'partner' && (c.consentNewsletter || c.consentMarketing) && (!isSoc || c.societies?.[acc.id])),
-    [contacts, isSoc, acc.id],
-  );
+  const [aTag, setATag] = React.useState<string | null>(null);
+  const own = props.ownContacts || [];
+  const ownTags = React.useMemo(() => Array.from(new Set(own.flatMap((c) => c.tags || []))).sort(), [own]);
+  // Destinatari: per i CLIENTI TERZI solo la loro rubrica; per le società del gruppo la rubrica di Aulico + la propria.
+  const audience = React.useMemo(() => {
+    const fromOwn: MktContact[] = own
+      .filter((c) => !c.unsubscribed && (!aTag || (c.tags || []).includes(aTag)))
+      .map((c) => ({ id: c.id, name: c.name, email: c.consentEmail ? c.email || null : null, phone: c.consentWhatsapp ? c.phone || null : null, whatsapp: c.consentWhatsapp ? c.whatsapp || c.phone || null : null, consentMarketing: true, consentNewsletter: !!c.consentEmail }))
+      .filter((c) => c.email || c.whatsapp || c.phone);
+    const fromAulico = isSoc && !aTag ? contacts.filter((c) => c.category !== 'partner' && (c.consentNewsletter || c.consentMarketing) && c.societies?.[acc.id]) : [];
+    return [...fromOwn, ...fromAulico];
+  }, [contacts, own, isSoc, acc.id, aTag]);
   const mine = React.useMemo(() => outreach.filter((o) => o.accountId === acc.id), [outreach, acc.id]);
   const mkId = (k: string) => `out-${acc.id}-${k}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
   const save = (o: MktOutreach) => props.onSaveOutreach?.(o);
@@ -1505,6 +1554,16 @@ const AltroTab: React.FC<AltroProps> = (props) => {
 
   return (
     <div className="flex flex-col gap-4">
+      <div className="flex items-center gap-2 flex-wrap text-[12px]">
+        <span className="font-bold text-[#555]">Destinatari: {audience.length}</span>
+        <span className="text-[#8f8f8f]">{isSoc ? '(rubrica Aulico della società + rubrica dell’account, solo con consenso)' : `(rubrica di ${acc.name}, solo con consenso)`}</span>
+        {ownTags.length > 0 && (
+          <span className="inline-flex items-center gap-1 flex-wrap">
+            <button onClick={() => setATag(null)} className={`px-2 py-0.5 rounded-full text-[11.5px] font-bold border cursor-pointer ${!aTag ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white text-[#555] border-[#e2e2e2]'}`}>Tutti</button>
+            {ownTags.map((t) => <button key={t} onClick={() => setATag(t)} className={`px-2 py-0.5 rounded-full text-[11.5px] font-bold border cursor-pointer ${aTag === t ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white text-[#555] border-[#e2e2e2]'}`}>{t}</button>)}
+          </span>
+        )}
+      </div>
       {!props.only && <div className="pillbar inline-flex flex-wrap items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px] self-start">
         {ALTRO_TOOLS.map(({ id, label, icon: Icon }) => (
           <button key={id} onClick={() => setTool(id)} className={`inline-flex items-center gap-1.5 text-[11.5px] font-bold px-3 py-1.5 rounded-full cursor-pointer border-none ${tool === id ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}>

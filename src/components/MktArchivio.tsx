@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { MktAccount, MktAsset, MktCantierePhoto, EditorialPost, EditorialMedia } from '../types';
 import { safeUrl } from '../utils';
+import { getNode } from '../firebase';
 
 const BASE_FOLDERS = ['Foto', 'Video', 'Grafiche', 'Logo e brand', 'Documenti'];
 const mkid = (p: string) => `${p}-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
@@ -164,9 +165,15 @@ export const ArchivioTab: React.FC<{
     });
     setNote(`"${it.name}" aggiunto al calendario di oggi come idea.`);
   };
-  const download = (it: Item) => {
+  const download = async (it: Item) => {
+    if (it.asset?.fileRef && !it.url) {
+      try { const f: any = await getNode(`mktFiles/${it.asset.fileRef}`); if (f?.data) download({ ...it, url: f.data }); else setNote('File non trovato.'); } catch { setNote('Download non riuscito.'); }
+      return;
+    }
     if (it.url.startsWith('data:')) {
-      const a = document.createElement('a'); a.href = it.url; a.download = `${it.name}.jpg`; document.body.appendChild(a); a.click(); a.remove();
+      const mime = it.url.slice(5, it.url.indexOf(';'));
+      const ext = mime.includes('presentation') ? 'pptx' : mime.includes('pdf') ? 'pdf' : mime.includes('png') ? 'png' : mime.includes('sheet') ? 'xlsx' : mime.includes('word') ? 'docx' : 'jpg';
+      const a = document.createElement('a'); a.href = it.url; a.download = `${it.name}.${ext}`; document.body.appendChild(a); a.click(); a.remove();
     } else if (safeUrl(it.url)) window.open(safeUrl(it.url) as string, '_blank', 'noreferrer');
   };
   const remove = (it: Item) => {
@@ -401,7 +408,7 @@ export const ArchivioTab: React.FC<{
               { show: canEdit && !!menu.item.asset, icon: <Pencil className="w-4 h-4" />, l: 'Rinomina', f: () => setNameModal({ mode: 'rinomina', item: menu.item }) },
               { show: canEdit && !!menu.item.asset, icon: <FolderInput className="w-4 h-4" />, l: 'Sposta in…', f: () => setMoveItem(menu.item) },
               { show: canEdit && !!onSavePost && menu.item.type !== 'folder', icon: <CalendarPlus className="w-4 h-4" />, l: 'Usa in un post', f: () => usePost(menu.item) },
-              { show: menu.item.type !== 'folder', icon: menu.item.url.startsWith('data:') ? <Download className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />, l: menu.item.url.startsWith('data:') ? 'Scarica' : 'Apri link', f: () => download(menu.item) },
+              { show: menu.item.type !== 'folder', icon: (menu.item.url.startsWith('data:') || menu.item.asset?.fileRef) ? <Download className="w-4 h-4" /> : <ExternalLink className="w-4 h-4" />, l: (menu.item.url.startsWith('data:') || menu.item.asset?.fileRef) ? 'Scarica' : 'Apri link', f: () => download(menu.item) },
               { show: canEdit && !!menu.item.asset && !!onDeleteAsset, icon: <Trash2 className="w-4 h-4 text-rose-500" />, l: 'Elimina', f: () => remove(menu.item) },
             ]).filter((m) => m.show).map((m) => (
               <button key={m.l} onClick={() => { const it = m; setMenu(null); it.f(); }} className="w-full flex items-center gap-2.5 px-3.5 py-2 text-[12.5px] font-semibold text-[#161616] hover:bg-[#f5f5f3] cursor-pointer bg-transparent border-none text-left">{m.icon}{m.l}</button>
@@ -457,7 +464,9 @@ export const ArchivioTab: React.FC<{
               <button disabled={preview === 0} onClick={(e) => { e.stopPropagation(); setPreview((p) => (p ? p - 1 : p)); }} className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer border-none disabled:opacity-20 shrink-0"><ChevronLeft className="w-5 h-5" /></button>
               <div className="flex-1 min-w-0 h-full flex items-center justify-center" onClick={(e) => e.stopPropagation()}>
                 {src ? <img src={src} alt="" className="max-w-full max-h-full rounded-lg object-contain" />
-                  : <a href={safeUrl(it.url) || '#'} target="_blank" rel="noreferrer" className="px-4 py-3 rounded-xl bg-white text-[#161616] font-bold text-[13px] inline-flex items-center gap-2"><ExternalLink className="w-4 h-4" /> Apri "{it.name}"</a>}
+                  : (it.url.startsWith('data:') || !!it.asset?.fileRef)
+                    ? <button onClick={(e) => { e.stopPropagation(); download(it); }} className="px-4 py-3 rounded-xl bg-white text-[#161616] font-bold text-[13px] inline-flex items-center gap-2 border-none cursor-pointer"><Download className="w-4 h-4" /> Scarica "{it.name}"</button>
+                    : <a href={safeUrl(it.url) || '#'} target="_blank" rel="noreferrer" className="px-4 py-3 rounded-xl bg-white text-[#161616] font-bold text-[13px] inline-flex items-center gap-2"><ExternalLink className="w-4 h-4" /> Apri "{it.name}"</a>}
               </div>
               <button disabled={preview >= fileItems.length - 1} onClick={(e) => { e.stopPropagation(); setPreview((p) => (p != null && p < fileItems.length - 1 ? p + 1 : p)); }} className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center cursor-pointer border-none disabled:opacity-20 shrink-0"><ChevronRight className="w-5 h-5" /></button>
             </div>

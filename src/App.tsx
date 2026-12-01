@@ -111,7 +111,7 @@ import {
   SocMktItem,
   FiscaleItem,
   EditorialPost,
-  MktAccount, MktChatMessage,
+  MktAccount, MktChatMessage, MktClientContact,
   MktKpiEntry,
   MktExpense,
   MktMonthlyReport,
@@ -469,6 +469,8 @@ export default function App() {
   const [myMktAccounts, setMyMktAccounts] = useState<Record<string, string>>({});
   // Specchio per il portale (mktPortal/<accountId>: name, posts, campaigns, responses)
   const [mktPortal, setMktPortal] = useState<Record<string, any>>({});
+  // Rubriche degli account marketing (i clienti dei clienti): accountId → (id → contatto)
+  const [mktClientContacts, setMktClientContacts] = useState<Record<string, Record<string, MktClientContact>>>({});
   const [mktKpi, setMktKpi] = useState<Record<string, MktKpiEntry>>({});
   const [mktExpenses, setMktExpenses] = useState<Record<string, MktExpense>>({});
   const [mktReports, setMktReports] = useState<Record<string, MktMonthlyReport>>({});
@@ -2096,6 +2098,7 @@ export default function App() {
       add('mktAccounts', setMktAccounts);
       add('mktChat', setMktChat);
       add('mktPortal', setMktPortal);
+      add('mktClientContacts', setMktClientContacts);
       add('mktKpi', setMktKpi);
       add('mktExpenses', setMktExpenses);
       add('mktReports', setMktReports);
@@ -2660,6 +2663,9 @@ export default function App() {
         case 'mkt-account':
           setMktAccounts((prev) => ({ ...prev, [id]: pl }));
           writeNode(`mktAccounts/${id}`, pl).catch(() => {});
+          break;
+        case 'mkt-contatto':
+          if (pl?.accountId) { setMktClientContacts((prev) => ({ ...prev, [pl.accountId]: { ...(prev[pl.accountId] || {}), [id]: pl } })); writeNode(`mktClientContacts/${pl.accountId}/${id}`, pl).catch(() => {}); }
           break;
         case 'mkt-spesa':
           setMktExpenses((prev) => ({ ...prev, [id]: pl }));
@@ -4418,6 +4424,26 @@ export default function App() {
     const k: MktKpiEntry = { ...k0, updatedAt: Date.now(), updatedBy: k0.source === 'ga4' ? (k0.updatedBy || null) : (currentUser?.uid || null) };
     setMktKpi((prev) => ({ ...prev, [k.id]: k }));
     writeNode(`mktKpi/${k.id}`, k).catch(() => showToast('Errore KPI marketing (controlla regole).', 'err'));
+  };
+  // ---- Rubrica dell'account (mktClientContacts) ----
+  const handleSaveMktClientContact = (c: MktClientContact) => {
+    setMktClientContacts((prev) => ({ ...prev, [c.accountId]: { ...(prev[c.accountId] || {}), [c.id]: c } }));
+    writeNode(`mktClientContacts/${c.accountId}/${c.id}`, c).catch(() => showToast('Contatto non salvato (controlla regole).', 'err'));
+  };
+  const handleSaveMktClientContacts = (list: MktClientContact[]) => {
+    if (!list.length) return;
+    const acc = list[0].accountId;
+    const map = Object.fromEntries(list.map((c) => [c.id, c]));
+    setMktClientContacts((prev) => ({ ...prev, [acc]: { ...(prev[acc] || {}), ...map } }));
+    updateNode(`mktClientContacts/${acc}`, clean(map)).then(() => showToast(`${list.length} contatti importati.`, 'ok')).catch(() => showToast('Import non riuscito (controlla regole).', 'err'));
+  };
+  const handleDeleteMktClientContact = (accountId: string, id: string) => {
+    const c = mktClientContacts[accountId]?.[id];
+    askDelete('Eliminare il contatto dalla rubrica?', c ? `"${c.name}"` : null, () => {
+      if (c) moveToTrash('mkt-contatto', c.name || 'Contatto', c);
+      setMktClientContacts((prev) => { const n = { ...(prev[accountId] || {}) }; delete n[id]; return { ...prev, [accountId]: n }; });
+      removeNode(`mktClientContacts/${accountId}/${id}`).catch(() => {});
+    });
   };
   const handleSaveMktExpense = (e: MktExpense) => {
     const enriched: MktExpense = { ...e, updatedAt: Date.now(), createdAt: e.createdAt || Date.now() };
@@ -6734,6 +6760,12 @@ export default function App() {
                   meUid={currentUser.uid}
                   portalUsers={Object.values(users).filter((u: any) => u && u.role === 'cliente' && u.status === 'approved').map((u: any) => ({ uid: u.uid, name: u.name || u.email || 'Cliente', email: u.email || null }))}
                   onSendChat={handleSendMktChat}
+                  clientContacts={Object.values(mktClientContacts).flatMap((m) => Object.values(m || {}))}
+                  onSaveClientContact={handleSaveMktClientContact}
+                  onSaveClientContacts={handleSaveMktClientContacts}
+                  onDeleteClientContact={handleDeleteMktClientContact}
+                  mktSeen={((users[currentUser.uid] as any)?.mktSeen || (currentUser as any).mktSeen || {}) as Record<string, number>}
+                  onSeen={(accId, at) => { writeNode(`users/${currentUser.uid}/mktSeen/${accId}`, at).catch(() => {}); }}
                   assets={Object.values(mktAssets)}
                   onSaveAsset={handleSaveMktAsset}
                   onDeleteAsset={handleDeleteMktAsset}

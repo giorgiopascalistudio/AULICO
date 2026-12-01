@@ -1450,6 +1450,25 @@ export interface MktContact {
   consentNewsletter?: boolean;           // iscritto newsletter (nodo newsletter/<uid> o consents.newsletter)
 }
 
+/** Contatto della RUBRICA DI UN ACCOUNT (i clienti del cliente): nodo `mktClientContacts/<accountId>/<id>`. */
+export interface MktClientContact {
+  id: string;
+  accountId: string;
+  name: string;
+  email?: string | null;
+  phone?: string | null;
+  whatsapp?: string | null;
+  tags?: string[];
+  birthday?: string | null;          // yyyy-mm-dd
+  consentEmail?: boolean;
+  consentWhatsapp?: boolean;
+  consentAt?: number | null;
+  consentSource?: string | null;
+  unsubscribed?: boolean;
+  notes?: string | null;
+  createdAt: number;
+  updatedAt?: number;
+}
 /** Foto di cantiere "leggera" per il Centro Marketing (Altro → Foto cantieri). */
 export interface MktCantierePhoto {
   id: string;
@@ -2222,6 +2241,8 @@ export interface MktAsset {
   parentId?: string | null;
   data?: string | null;
   size?: number | null;
+  /** File pesante (es. PowerPoint dei report) salvato a parte in `mktFiles/<fileRef>`: si scarica solo a richiesta. */
+  fileRef?: string | null;
   note?: string | null;
   by?: string | null;
   createdAt: number;

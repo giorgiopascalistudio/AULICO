@@ -22,7 +22,7 @@ import {
 import type { MktAccount, EditorialPost, MktKpiEntry, MktExpense, MktKpiPlatform, MktMonthlyReport, MktAsset, SocMktItem, MktPresConfig, MktPresCustomSlide, MktPresStyle } from '../types';
 import { COMPANY_DOC } from '../companyInfo';
 import { eur, safeUrl } from '../utils';
-import { callAi } from '../firebase';
+import { callAi, writeNode } from '../firebase';
 import { upcomingDates, daysUntil } from './MktCampagneDate';
 
 const PF_LABEL: Record<MktKpiPlatform, string> = { instagram: 'Instagram', facebook: 'Facebook', google: 'Google Business', sito: 'Sito web' };
@@ -62,12 +62,15 @@ interface Props {
   saved?: MktMonthlyReport | null;
   canEdit?: boolean;
   onSaveReport?: (r: MktMonthlyReport) => void;
+  /** Salva il PowerPoint esportato nell'Archivio dell'account (cartella "Report"). */
+  onSaveAsset?: (a: MktAsset) => void;
   onClose?: () => void;
   /** Dentro la scheda Report (non a tutto schermo). */
   inline?: boolean;
 }
 
-export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, extras = [], assets = [], metricLabels, saved, canEdit = true, onSaveReport, onClose, inline = false }) => {
+export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, extras = [], assets = [], metricLabels, saved, canEdit = true, onSaveReport, onSaveAsset, onClose, inline = false }) => {
+  const [archNote, setArchNote] = React.useState('');
   const [range, setRange] = React.useState<Range>('1');
   const [full, setFull] = React.useState(!inline);
   const [cFrom, setCFrom] = React.useState(() => { const d = new Date(); return isoOf(new Date(d.getFullYear(), d.getMonth() - 1, 1)); });
@@ -552,7 +555,29 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
         sl.addText(`Strategico · ${si + 1} / ${total}`, { x: m + cw0 * 0.5, y: H - m * 0.8, w: cw0 * 0.5, h: 0.28 * f, fontSize: 8 * f, color: GRAY, align: 'right', fontFace: 'Arial' });
       }
       const safe = `Report ${acc.name} ${periodLabel}`.replace(/[^\w\- ]+/g, '').trim();
-      await pptx.writeFile({ fileName: `${safe || 'Report marketing'}.pptx` });
+      const fileName = `${safe || 'Report marketing'}.pptx`;
+      const b64: string = await pptx.write({ outputType: 'base64' });
+      const dataUrl = `data:application/vnd.openxmlformats-officedocument.presentationml.presentation;base64,${b64}`;
+      const a = document.createElement('a'); a.href = dataUrl; a.download = fileName; document.body.appendChild(a); a.click(); a.remove();
+      // copia nell'Archivio del cliente, cartella "Report" (creata se manca)
+      if (onSaveAsset && canEdit) {
+        const size = Math.round(b64.length * 0.75);
+        if (size > 8 * 1024 * 1024) setArchNote('Scaricato. Troppo pesante per l’Archivio (oltre 8 MB): caricalo su Drive e aggiungi il link.');
+        else {
+          let folder = assets.find((x) => x.accountId === acc.id && x.kind === 'cartella' && (x.name || '').toLowerCase() === 'report' && !x.parentId);
+          if (!folder) {
+            folder = { id: `dir-rep-${Date.now().toString(36)}`, name: 'Report', kind: 'cartella', parentId: null, accountId: acc.id, tags: [], createdAt: Date.now() } as MktAsset;
+            onSaveAsset(folder);
+          }
+          const aid = `as-rep-${Date.now().toString(36)}`;
+          try {
+            await writeNode(`mktFiles/${aid}`, { data: dataUrl, name: fileName, at: Date.now() });
+            onSaveAsset({ id: aid, name: fileName.replace(/\.pptx$/, ''), kind: 'documento', fileRef: aid, url: null, size, parentId: folder.id, accountId: acc.id, tags: ['report'], createdAt: Date.now() } as MktAsset);
+            setArchNote('Scaricato e salvato in Archivio › Report.');
+          } catch { setArchNote('Scaricato, ma non salvato in Archivio (riprova).'); }
+        }
+        window.setTimeout(() => setArchNote(''), 6000);
+      }
     } catch (e) { console.error(e); alert('Export PowerPoint non riuscito.'); }
     setExporting(false);
   };
@@ -611,6 +636,7 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
             ))}
           </div>
           <button onClick={() => { setSelEl(null); setTimeout(() => window.print(), 50); }} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#e2e2e2] hover:border-[#161616] text-[#161616] text-[12.5px] font-bold cursor-pointer"><Printer className="w-4 h-4" /> PDF</button>
+          {archNote && <span className="text-[11.5px] font-bold text-emerald-700">{archNote}</span>}
           <button onClick={exportPptx} disabled={exporting} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#161616] hover:bg-black text-white text-[12.5px] font-bold cursor-pointer border-none disabled:opacity-50">{exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} PowerPoint</button>
           {inline
             ? <button onClick={() => setFull((v) => !v)} title={full ? 'Riduci' : 'Schermo intero'} className="w-9 h-9 rounded-xl border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer">{full ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}</button>
