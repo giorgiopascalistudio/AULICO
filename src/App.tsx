@@ -208,6 +208,7 @@ const MatericoHomeView = React.lazy(() => import('./components/MatericoHomeView'
 const PianoFinanziarioView = React.lazy(() => import('./components/PianoFinanziarioView').then((m) => ({ default: m.PianoFinanziarioView })));
 const ProgFatturazioneView = React.lazy(() => import('./components/ProgFatturazioneView').then((m) => ({ default: m.ProgFatturazioneView })));
 const CommercialeView = React.lazy(() => import('./components/CommercialeView').then((m) => ({ default: m.CommercialeView })));
+const MaintenancePanel = React.lazy(() => import('./components/MaintenancePanel').then((m) => ({ default: m.MaintenancePanel })));
 const DevReportsView = React.lazy(() => import('./components/DevReportsView').then((m) => ({ default: m.DevReportsView })));
 const ComplianceView = React.lazy(() => import('./components/ComplianceView').then((m) => ({ default: m.ComplianceView })));
 const NotificheView = React.lazy(() => import('./components/NotificheView').then((m) => ({ default: m.NotificheView })));
@@ -258,7 +259,7 @@ import { type Sopralluogo, type RilievoTariffe, DEFAULT_TARIFFE, stimaRighe, rig
 import { MaintenanceScreen } from './components/MaintenanceScreen';
 import { HowToBox } from './components/HowToBox';
 import { BrandLoader } from './components/BrandLoader';
-import { isMaintenanceBlocked, MAINTENANCE, TEAM_OPEN } from './maintenance';
+import { isMaintenanceBlocked, effectiveMaintenance, type MaintenanceConfig } from './maintenance';
 import { LangProvider } from './i18n';
 import { AccessRequests } from './components/AccessRequests';
 import type { Lead, Supplier } from './components/CrmView';
@@ -498,6 +499,14 @@ export default function App() {
   const [sopralluoghi, setSopralluoghi] = useState<Record<string, Sopralluogo>>({});
   const [rilievoTariffe, setRilievoTariffe] = useState<RilievoTariffe | null>(null);
   const projectsServerRef = useRef<Record<string, any>>({});
+  // Manutenzione comandata dal Gestionale (nodo pubblico appConfig/maintenance); undefined = in caricamento
+  const [maintCfg, setMaintCfg] = useState<MaintenanceConfig | null | undefined>(undefined);
+  useEffect(() => {
+    const t = setTimeout(() => setMaintCfg((c) => (c === undefined ? null : c)), 4000);
+    const off = watchNode('appConfig/maintenance', (v) => setMaintCfg(v || null), () => setMaintCfg(null));
+    return () => { clearTimeout(t); if (typeof off === 'function') off(); };
+  }, []);
+  const maint = effectiveMaintenance(maintCfg);
   const [showTeamLogin, setShowTeamLogin] = useState(false); // manutenzione: accesso del team alla pagina di login // ultimo stato `projects` dal DB (diff in syncState)
   const [abilitativa, setAbilitativa] = useState<Record<string, any>>({}); // Onirico · Fase abilitativa (pid → voce → cella)
   const [recruiting, setRecruiting] = useState<Record<string, any>>({});
@@ -5847,15 +5856,15 @@ export default function App() {
   // ----------------------------------------------------
 
   // Auth gate: wait for Firebase, then require Google sign-in.
-  if (!authReady) {
+  if (!authReady || maintCfg === undefined) {
     return <BrandLoader full />;
   }
 
   // Modalità manutenzione (src/maintenance.ts): senza login si vede la schermata "in aggiornamento"
   // (con l'accesso per il team); dopo il login decide il ruolo: in "solo team" passano admin,
   // manager e staff approvati e gli account di prova (+prova), i clienti veri restano fuori.
-  if (MAINTENANCE && !gUser && !showTeamLogin) {
-    return <MaintenanceScreen onTeamLogin={TEAM_OPEN ? () => setShowTeamLogin(true) : undefined} />;
+  if (maint.enabled && !gUser && !showTeamLogin) {
+    return <MaintenanceScreen onTeamLogin={() => setShowTeamLogin(true)} teamOpen={maint.teamOpen} />;
   }
 
   if (!gUser) {
@@ -5871,7 +5880,7 @@ export default function App() {
     return <BrandLoader full label="Verifica accesso…" />;
   }
 
-  if (MAINTENANCE && isMaintenanceBlocked(gUser.email, ownProfile as any)) {
+  if (isMaintenanceBlocked(maint, gUser.email, gUser.uid, ownProfile as any)) {
     // Registrazione di un nuovo account del team in corso: lascia completare il profilo (resterà in attesa di approvazione)
     const completing = !ownProfile || !(ownProfile as any).profileComplete;
     if (!completing) return <MaintenanceScreen email={gUser.email} onLogout={handleLogout} />;
@@ -7046,6 +7055,22 @@ export default function App() {
                   record={compliance[activeSocieta as string]}
                   canEdit={(currentUser.role === 'admin' || currentUser.role === 'manager' || canEditFinance) && secOp}
                   onSave={handleSaveCompliance}
+                />
+              </React.Suspense>
+            );
+          case 'gestionale':
+            return (
+              <React.Suspense fallback={<div className="text-[13px] text-[#6b6b6b] p-8 text-center">Carico…</div>}>
+                <MaintenancePanel
+                  maint={maint}
+                  users={Object.values(users)}
+                  canEdit={currentUser.role === 'admin' && secOp}
+                  myName={currentUser.name || ''}
+                  onSave={async (cfg) => {
+                    try { await writeNode('appConfig/maintenance', cfg); showToast(cfg.enabled ? 'Manutenzione aggiornata.' : 'Sito aperto a tutti.', 'success'); }
+                    catch (e: any) { showToast('Salvataggio non riuscito: ' + (e?.message || e), 'error'); }
+                  }}
+                  onOpenReports={() => { window.location.hash = '#strategico/sw-aulico'; }}
                 />
               </React.Suspense>
             );

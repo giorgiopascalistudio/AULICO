@@ -1,24 +1,55 @@
 /**
  * Modalità manutenzione.
- * - MAINTENANCE = true: l'app è chiusa al pubblico.
- * - TEAM_OPEN = true ("solo team"): entrano anche admin, manager e staff approvati e gli
- *   account di PROVA (email con "+prova") per i test pratici. Con TEAM_OPEN = false entra solo MAINTENANCE_BYPASS;
- *   i clienti veri vedono la schermata "in aggiornamento".
- * Per riaprire a tutti: MAINTENANCE = false + push.
+ * Si comanda da Strategico → Sviluppo Software → Gestionale (`MaintenancePanel`), che scrive il nodo
+ * `appConfig/maintenance` ({ enabled, teamOpen, allowUids }). Le costanti qui sotto valgono SOLO
+ * finché quel nodo non esiste o non è leggibile (fallback prudente: sito chiuso).
+ * - enabled: chi non è ammesso vede la schermata "in aggiornamento".
+ * - teamOpen ("solo team"): entrano anche admin, manager e staff approvati e gli account di PROVA (+prova).
+ * - allowUids: account del team ammessi uno per uno (es. uno staff che prova e manda feedback).
+ * Il proprietario (OWNER_EMAILS) entra sempre.
  */
 export const MAINTENANCE = true;
 export const TEAM_OPEN = false;
-export const MAINTENANCE_BYPASS = ['giorgio.pascali990@gmail.com', 'marketing@oniricodesign.com'];  // + Rosa (solo Marketing, permessi in Team e permessi)
+export const OWNER_EMAILS = ['giorgio.pascali990@gmail.com'];
+export const MAINTENANCE_BYPASS = ['giorgio.pascali990@gmail.com', 'marketing@oniricodesign.com'];
+
+export interface MaintenanceConfig {
+  enabled: boolean;
+  teamOpen?: boolean;
+  allowUids?: Record<string, boolean>;
+  updatedAt?: number;
+  byName?: string;
+}
+
+export interface EffectiveMaintenance {
+  enabled: boolean;
+  teamOpen: boolean;
+  allowUids: Record<string, boolean>;
+  /** Email ammesse dal codice: usate solo finché la config non è mai stata salvata. */
+  legacyEmails: string[];
+  updatedAt?: number;
+  byName?: string;
+}
+
+export const effectiveMaintenance = (cfg: MaintenanceConfig | null | undefined): EffectiveMaintenance =>
+  cfg
+    ? { enabled: !!cfg.enabled, teamOpen: !!cfg.teamOpen, allowUids: cfg.allowUids || {}, legacyEmails: [], updatedAt: cfg.updatedAt, byName: cfg.byName }
+    : { enabled: MAINTENANCE, teamOpen: TEAM_OPEN, allowUids: {}, legacyEmails: MAINTENANCE_BYPASS };
 
 export const isTestEmail = (email?: string | null) => /\+prova[^@]*@/i.test(email || '');
 
-/** Prima di sapere il ruolo: passa chi è nella lista e, solo in "solo team", gli account di prova. */
-export const maintenanceAllowsEmail = (email?: string | null) =>
-  !MAINTENANCE || MAINTENANCE_BYPASS.includes((email || '').toLowerCase()) || (TEAM_OPEN && isTestEmail(email));
-
-/** Con il profilo caricato: in "solo team" passa anche il team approvato. */
-export const isMaintenanceBlocked = (email?: string | null, profile?: { role?: string | null; status?: string | null } | null) => {
-  if (maintenanceAllowsEmail(email)) return false;
-  if (TEAM_OPEN && profile && profile.status === 'approved' && ['admin', 'manager', 'staff'].includes(profile.role || '')) return false;
+/** Con il login fatto: decide se l'account resta fuori. */
+export const isMaintenanceBlocked = (
+  m: EffectiveMaintenance,
+  email?: string | null,
+  uid?: string | null,
+  profile?: { role?: string | null; status?: string | null } | null,
+) => {
+  if (!m.enabled) return false;
+  const e = (email || '').toLowerCase();
+  if (OWNER_EMAILS.includes(e) || m.legacyEmails.includes(e)) return false;
+  if (uid && m.allowUids[uid]) return false;
+  if (m.teamOpen && isTestEmail(email)) return false;
+  if (m.teamOpen && profile && profile.status === 'approved' && ['admin', 'manager', 'staff'].includes(profile.role || '')) return false;
   return true;
 };

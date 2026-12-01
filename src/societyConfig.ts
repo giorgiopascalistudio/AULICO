@@ -472,7 +472,7 @@ export const SOCIETY_REGISTRY: SocietyConfig[] = [
       { id: 'hr-governance', label: 'Governance', icon: Network, parent: 'amm', module: 'governance', view: 'governance', note: 'Organigramma, mansionari, procedure (SOP), team & permessi, cassaforte password.' },
       // === SOTTO-CATEGORIA: Sviluppo Software ===
       { id: 'software', label: 'Sviluppo Software', icon: Code2, module: 'software', kind: 'group' },
-      { id: 'sw-gestionale', label: 'Gestionale e automazioni', icon: Code2, parent: 'software', module: 'software', kind: 'placeholder', note: 'Software house interna: gestionale, automazioni, compilatore pratiche.' },
+      { id: 'sw-gestionale', label: 'Gestionale', icon: Code2, parent: 'software', module: 'software', view: 'gestionale', note: 'Software house interna: gestionale, automazioni, compilatore pratiche.' },
       { id: 'sw-aulico', label: 'Aulico — Segnalazioni', icon: Bug, parent: 'software', module: 'software', view: 'dev-reports', note: 'Raccolta del periodo di test: bug, malfunzionamenti, richieste di implementazione ed errori inoltrati dagli utenti (pulsante "Segnala un problema" in sidebar/menu e "Segnala" sui box di errore).' },
       // === SOTTO-CATEGORIA: Area Legale ===
       { id: 'legale', label: 'Area Legale', icon: Scale, module: 'legale', kind: 'group' },
