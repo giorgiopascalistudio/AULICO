@@ -838,9 +838,12 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
       <div className="lg:col-span-2 bg-white border border-[#e2e2e2] rounded-[22px] p-5 flex flex-col gap-3">
         <div className="flex items-center justify-between gap-2">
           <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Scheda cliente</p>
+          <div className="flex items-center gap-2">
+          {canEdit && acc.kind === 'cliente' && onDeleteAccount && <button onClick={() => onDeleteAccount(acc.id)} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[12px] font-bold cursor-pointer"><Trash2 className="w-3.5 h-3.5" /> Elimina cliente</button>}
           {canEdit && (editMode
             ? <button onClick={() => { accFlush.current(); setEditMode(false); }} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-[#161616] hover:bg-black text-white text-[12px] font-bold cursor-pointer border-none"><CheckCircle2 className="w-4 h-4" /> Fine modifiche</button>
             : <button onClick={() => setEditMode(true)} className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-white border border-[#e2e2e2] hover:border-[#161616] text-[#161616] text-[12px] font-bold cursor-pointer"><Pencil className="w-3.5 h-3.5" /> Modifica</button>)}
+          </div>
         </div>
         <div className="grid grid-cols-2 gap-2.5">
           <label className="flex flex-col gap-1 col-span-2"><span className={lbl}>Nome</span>
@@ -932,9 +935,6 @@ const PanoramicaTab: React.FC<Props & { account: MktAccount }> = ({ account: acc
                 : accSave === 'saved' && !dirty ? <><CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /><span className="text-emerald-600">Salvato</span></>
                 : <span className="text-[#8f8f8f]">Salvataggio automatico</span>}
             </span>
-            {acc.kind === 'cliente' && onDeleteAccount && (
-              <button onClick={() => onDeleteAccount(acc.id)} className="px-3 py-2.5 rounded-xl bg-white border border-rose-200 text-rose-600 hover:bg-rose-50 text-[12.5px] font-bold cursor-pointer">Elimina account</button>
-            )}
           </div>
         )}
       </div>

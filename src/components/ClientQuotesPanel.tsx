@@ -11,8 +11,9 @@
  * proprio uid) e avvisano lo studio.
  */
 import React from 'react';
-import { FileText, Lock, AlertTriangle, CheckCircle2, ChevronLeft, Send, TrendingUp } from 'lucide-react';
-import type { QuoteClientChoice, QuoteLine } from '../types';
+import { FileText, Lock, AlertTriangle, CheckCircle2, ChevronLeft, Send, TrendingUp, Download } from 'lucide-react';
+import type { QuoteClientChoice, QuoteLine, Quote, PaymentMilestone } from '../types';
+import QuotePrintDoc from './QuotePrintDoc';
 import { quoteTotals, quoteValue } from '../finance';
 import { eur } from '../utils';
 import { benefitFor } from '../serviceBenefits';
@@ -33,6 +34,8 @@ export interface SharedQuote {
   baseValue?: number | null;
   validUntil?: string | null;
   notes?: string | null;
+  paymentPlan?: PaymentMilestone[];
+  createdAt?: number | null;
   status?: string;
   sharedAt?: number;
   choice?: QuoteClientChoice | null;
@@ -88,6 +91,7 @@ const QuoteDetail: React.FC<{ quote: SharedQuote; onBack: () => void; onChoice?:
   const [excluded, setExcluded] = React.useState<Record<string, boolean>>({ ...(q.choice?.excluded || {}) });
   const [comment, setComment] = React.useState(q.choice?.comment || '');
   const [lastRemoved, setLastRemoved] = React.useState<string | null>(null);
+  const [pdf, setPdf] = React.useState(false);
   const accepted = !!q.choice?.accepted;
 
   const included = lines.filter((l) => !excluded[l.id]);
@@ -116,6 +120,8 @@ const QuoteDetail: React.FC<{ quote: SharedQuote; onBack: () => void; onChoice?:
 
   return (
     <div className="flex flex-col gap-3">
+      <button onClick={() => setPdf(true)} className="self-end inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#e2e2e2] hover:border-[#161616] text-[#161616] text-[12.5px] font-bold cursor-pointer"><Download className="w-4 h-4" /> Scarica PDF</button>
+      {pdf && <QuotePrintDoc quote={{ ...(q as any), clientName: q.clientName || '', lines: included, total: t.imponibile, status: (q.status || 'in_attesa') as Quote['status'], createdAt: q.createdAt || q.sharedAt || Date.now() } as Quote} client={null} projectName={null} onClose={() => setPdf(false)} />}
       <button onClick={onBack} className="self-start inline-flex items-center gap-1 text-[12px] font-bold text-[#6b6b6b] hover:text-[#161616] cursor-pointer bg-transparent border-none p-0"><ChevronLeft className="w-4 h-4" /> Tutti i preventivi</button>
 
       <div className="rounded-[18px] border border-[#ececec] overflow-hidden">

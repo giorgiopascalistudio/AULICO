@@ -9,6 +9,7 @@
  * privacy e firme). Overlay con pulsante Stampa/PDF (CSS print .print-area).
  */
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { X, Printer } from 'lucide-react';
 import type { Quote, ClientRecord } from '../types';
 import { quoteTotals } from '../finance';
@@ -39,8 +40,8 @@ export const QuotePrintDoc: React.FC<Props> = ({ quote: q, client, projectName, 
   const plan = q.paymentPlan || [];
   const cf = client?.partitaIva || client?.codiceFiscale || null;
 
-  return (
-    <div className="fixed inset-0 z-[210] bg-black/50 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto" onClick={onClose}>
+  return createPortal(
+    <div className="fixed inset-0 z-[280] bg-black/50 backdrop-blur-sm flex items-start justify-center p-4 overflow-y-auto" onClick={onClose}>
       <div className="bg-white rounded-[24px] w-full max-w-3xl my-4 shadow-2xl" onClick={(e) => e.stopPropagation()}>
         {/* Barra comandi (non stampata) */}
         <div className="no-print flex items-center justify-between px-5 py-3 border-b border-[#eee]">
@@ -173,7 +174,8 @@ export const QuotePrintDoc: React.FC<Props> = ({ quote: q, client, projectName, 
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };
 

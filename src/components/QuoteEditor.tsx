@@ -15,7 +15,7 @@ import { eur } from '../utils';
 import { quoteTotals, quoteValue, VAT_PCT_DEFAULT, CASSA_PCT_DEFAULT } from '../finance';
 import { MANSIONI } from '../constants';
 import { Modal } from './Modal';
-import { MKT_FASCIA, MKT_DIMENSIONE, mktIncidenza, mktPrice, type MktFascia, type MktDimensione } from '../mktListino';
+import { MKT_FASCIA, MKT_DIMENSIONE, mktIncidenza, mktPrice, mktDefaultPriceList, type MktFascia, type MktDimensione } from '../mktListino';
 
 export const MACRO_LABEL: Record<QuoteMacro, string> = {
   progettazione: 'Progettazione', consulenza: 'Consulenza', opere_edili: 'Opere edili',
@@ -93,8 +93,13 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, client
     ? priceList.filter((it) => it.area === priceArea)
     : priceList.filter((it) => !it.area && (!it.division || it.division === draft.division));
   // Aggiunge una riga pre-compilata da una voce di listino (porta anche la % valore immobile).
+  // Voci tra cui scegliere: il listino della sezione; nel Marketing, se è ancora vuoto, il listino base di Strategico.
+  const baseList = React.useMemo(() => (isMkt && !priceList.some((it) => it.area === 'marketing') ? mktDefaultPriceList() : []), [isMkt, priceList]);
+  const pickList = myPriceList.length ? myPriceList : baseList;
+  const [pickOpen, setPickOpen] = useState(false);
+  const [pickQ, setPickQ] = useState('');
   const addFromPrice = (itemId: string) => {
-    const it = priceList.find((p) => p.id === itemId);
+    const it = pickList.find((p) => p.id === itemId);
     if (!it) return;
     setDraft((d) => {
       if (isMkt) {
@@ -196,15 +201,32 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, client
           <div className="flex items-center justify-between mb-2">
             <span className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">{isMkt ? 'Voci (importi imponibili)' : 'Voci per macro-categoria (importi imponibili)'}</span>
             <div className="flex items-center gap-2">
-              {myPriceList.length > 0 && (
-                <select value="" onChange={(e) => { if (e.target.value) addFromPrice(e.target.value); e.target.value = ''; }} className="qi text-[12px] h-8 w-[160px]" title="Aggiungi dal listino della società">
-                  <option value="">+ da listino…</option>
-                  {myPriceList.map((it) => <option key={it.id} value={it.id}>{isMkt ? it.label : `${MACRO_LABEL[it.macro]} · ${it.label}`}</option>)}
-                </select>
+              {pickList.length > 0 && (
+                <button onClick={() => setPickOpen((v) => !v)} className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[12px] font-bold cursor-pointer border ${pickOpen ? 'bg-white text-[#161616] border-[#161616]' : 'bg-[#161616] text-white border-[#161616]'}`}><Plus className="w-3.5 h-3.5" /> {pickOpen ? 'Chiudi listino' : 'Aggiungi dal listino'}</button>
               )}
-              <button onClick={addLine} className="inline-flex items-center gap-1 text-[12px] font-bold text-[#161616] cursor-pointer bg-transparent border-none"><Plus className="w-3.5 h-3.5" /> Riga</button>
+              <button onClick={addLine} className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg text-[12px] font-bold text-[#161616] cursor-pointer bg-white border border-[#e2e2e2]"><Plus className="w-3.5 h-3.5" /> Voce libera</button>
             </div>
           </div>
+          {pickOpen && (
+            <div className="mb-2 rounded-xl border border-[#e2e2e2] bg-white p-2 flex flex-col gap-1.5">
+              <input autoFocus value={pickQ} onChange={(e) => setPickQ(e.target.value)} placeholder="Cerca nel listino…" className="qi w-full" />
+              {!myPriceList.length && isMkt && <p className="text-[11px] text-[#8f8f8f] px-1">Listino base di Strategico: per modificarlo o salvarlo usa il pulsante "Listino".</p>}
+              <div className="max-h-[230px] overflow-y-auto flex flex-col">
+                {pickList.filter((it) => !pickQ.trim() || it.label.toLowerCase().includes(pickQ.trim().toLowerCase())).map((it) => {
+                  const price = isMkt ? mktPrice(it.unitPrice, draft.mktFascia as MktFascia, draft.mktDimensione as MktDimensione) : it.unitPrice;
+                  const n = (draft.lines || []).filter((l) => l.desc === it.label || l.desc.startsWith(`${it.label} (`)).length;
+                  return (
+                    <button key={it.id} onClick={() => addFromPrice(it.id)} className="w-full text-left flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-[#f5f5f3] cursor-pointer bg-transparent border-none">
+                      <span className="flex-1 min-w-0 text-[12.5px] font-semibold text-[#161616] truncate">{isMkt ? it.label : `${MACRO_LABEL[it.macro]} · ${it.label}`}</span>
+                      {n > 0 && <span className="text-[10.5px] font-bold text-emerald-700">×{n}</span>}
+                      <span className="text-[12px] font-bold text-[#555] shrink-0">{price ? eur(price) : 'da definire'}</span>
+                      <Plus className="w-3.5 h-3.5 text-[#161616] shrink-0" />
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
           <div className="flex flex-col gap-2">
             <datalist id="qe-mansioni">{mansioniList.map((m) => <option key={m} value={m} />)}</datalist>
             {(draft.lines || []).map((l) => (

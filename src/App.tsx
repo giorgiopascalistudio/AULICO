@@ -5491,6 +5491,7 @@ export default function App() {
     discountPct: q.discountPct ?? null, surchargePct: q.surchargePct ?? null,
     baseValue: q.baseValue ?? null,
     validUntil: q.validUntil ?? null, notes: q.notes ?? null,
+    paymentPlan: q.paymentPlan || [], createdAt: q.createdAt || null,
     status: q.status, sharedAt: q.sharedAt || Date.now(),
   });
   const handleSaveQuote = (q: Quote) => {
