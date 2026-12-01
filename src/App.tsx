@@ -723,6 +723,8 @@ export default function App() {
     if (route !== 'sportal' || !currentUser) return;
     const sec = getSociety(activeSocieta)?.sections.find((s) => s.id === activeSection);
     if (!sec || sec.kind !== 'group') return;
+    // Marketing di Strategico: la dashboard È l'Area Marketing (niente cruscotto generico d'area).
+    if (activeSocieta === 'strategico' && sec.id === 'marketing') { window.location.hash = `#${societaSlug(activeSocieta)}/mkt-centro`; return; }
     if (atLeast(sectionSelfLevel(currentUser, activeSocieta, sec), 'view')) return;
     const child = firstViewableChild(currentUser, activeSocieta, sec);
     if (child) window.location.hash = `#${societaSlug(activeSocieta)}/${child.id}`;
@@ -7536,6 +7538,8 @@ export default function App() {
       if (par?.kind === 'group') group = par;
     }
     if (!group) return null;
+    // Marketing di Strategico: una sola pagina (Area Marketing), niente barra Dashboard/voci.
+    if (activeSocieta === 'strategico' && group.id === 'marketing') return null;
     const children = society.sections.filter((c) => c.parent === group!.id && canViewSection(currentUser, activeSocieta, c));
     const tabs = [
       { id: group.id, label: group.dashLabel || 'Dashboard', icon: group.dashLabel ? CalendarDays : LayoutGrid },
