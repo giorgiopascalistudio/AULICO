@@ -5,6 +5,7 @@
 import React, { useEffect, useState } from 'react';
 import { BellRing, BellOff, Smartphone } from 'lucide-react';
 import { pushState, enablePush, disablePush, type PushState } from '../push';
+import { writeNode } from '../firebase';
 
 const HINT: Record<PushState, string> = {
   on: 'Attive: ti arrivano anche con Aulico chiuso.',
@@ -35,6 +36,14 @@ export const PushToggle: React.FC<{ uid: string; onToast?: (msg: string, type?: 
     }
   };
 
+  // Prova: scrive una notifica a sé stessi → parte la push su TUTTI i propri dispositivi attivi
+  // (su questo, se Aulico è in primo piano, resta solo in campanella).
+  const sendTest = async () => {
+    const id = `ntf-test-${Date.now()}`;
+    await writeNode(`notifications/${uid}/${id}`, { id, type: 'test', title: 'Notifica di prova', body: 'Se la vedi anche ad app chiusa, le notifiche funzionano.', link: '#dashboard', read: false, at: Date.now(), by: uid, byName: 'Prova' });
+    onToast?.('Prova inviata: controlla gli altri dispositivi (o riduci Aulico a icona).', 'ok');
+  };
+
   if (!state) return null;
   const actionable = state === 'on' || state === 'off';
   const Icon = state === 'on' ? BellRing : state === 'ios-install' ? Smartphone : BellOff;
@@ -47,6 +56,9 @@ export const PushToggle: React.FC<{ uid: string; onToast?: (msg: string, type?: 
         <b className="block text-[13px] text-[#161616]">Notifiche su questo dispositivo</b>
         <span className="block text-[11.5px] text-[#8a8a8a] font-medium leading-snug">{HINT[state]}</span>
       </span>
+      {state === 'on' && (
+        <button onClick={sendTest} className="shrink-0 py-2 px-3 rounded-xl text-[12.5px] font-bold cursor-pointer border bg-white text-[#161616] border-[#e2e2e2] hover:border-black">Prova</button>
+      )}
       {actionable && (
         <button
           onClick={toggle}
