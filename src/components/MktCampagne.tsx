@@ -196,6 +196,10 @@ export const CampagneTab: React.FC<{
                   </button>
                   <span className="text-[10.5px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#f1f1f1] text-[#555] inline-flex items-center gap-1 shrink-0"><span className="w-2 h-2 rounded-full" style={{ background: s.color }} />{s.label}</span>
                 </div>
+                {c.clientResponse && !c.clientResponse.approved && c.clientResponse.note && (eff === 'bozza' || eff === 'approvazione') && (
+                  <p className="text-[12px] text-amber-900 bg-amber-50 rounded-lg px-2.5 py-1.5"><b>Il cliente chiede modifiche:</b> {c.clientResponse.note}</p>
+                )}
+                {c.clientResponse?.approved && eff === 'approvazione' && <p className="text-[12px] font-bold text-emerald-700">✓ Approvata dal cliente dal portale</p>}
                 {(eff === 'bozza' || eff === 'approvazione') && (
                   <p className="text-[11.5px] font-bold text-[#555]">Pronta per il lancio: {ready}/{chk.length}{ready < chk.length ? ` · manca: ${chk.filter((x) => !x.ok).map((x) => x.l.toLowerCase()).slice(0, 2).join(', ')}` : ' ✓'}</p>
                 )}
@@ -461,7 +465,7 @@ const CampaignEditor: React.FC<{
                 <div className="rounded-[14px] border border-[#e6e6e6] bg-[#fafaf8] p-3 flex items-center justify-between gap-3 flex-wrap">
                   <div>
                     <b className="text-[13px] text-[#161616]">Approvazione del cliente</b>
-                    <p className="text-[12px] text-[#6b6b6b]">{c.clientApprovedAt ? `Approvata il ${new Date(c.clientApprovedAt).toLocaleDateString('it-IT')}` : 'Mandagli anteprima, testi e budget e segna qui quando conferma.'}</p>
+                    <p className="text-[12px] text-[#6b6b6b]">{c.clientApprovedAt ? `Approvata il ${new Date(c.clientApprovedAt).toLocaleDateString('it-IT')}${c.clientResponse?.approved ? ' dal portale' : ''}` : c.clientResponse && !c.clientResponse.approved ? `Il cliente chiede modifiche: "${c.clientResponse.note || ''}"` : 'Con "Inviata al cliente" la vede nel suo portale e la approva da lì (o segnala tu l\'approvazione).'}</p>
                   </div>
                   {canEdit && (c.clientApprovedAt
                     ? <button onClick={() => set({ clientApprovedAt: null })} className="px-3 py-1.5 rounded-lg bg-white border border-[#e2e2e2] text-[12px] font-bold cursor-pointer">Annulla approvazione</button>
@@ -541,7 +545,7 @@ const LinkAdder: React.FC<{ onAdd: (u: string) => void }> = ({ onAdd }) => {
 };
 
 /** Anteprima stile feed social (indicativa). */
-const AdPreview: React.FC<{ acc: MktAccount; ad: MktAdCreative }> = ({ acc, ad }) => {
+export const AdPreview: React.FC<{ acc: MktAccount; ad: MktAdCreative }> = ({ acc, ad }) => {
   const first = (ad.media || [])[0];
   const src = first ? imgOk(first.url) : '';
   const story = ad.format === 'storia';

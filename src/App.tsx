@@ -467,6 +467,8 @@ export default function App() {
   const [mktChat, setMktChat] = useState<Record<string, Record<string, MktChatMessage>>>({});
   // Portale: account marketing collegati a me (mktClientIndex/<uid>: accountId → nome)
   const [myMktAccounts, setMyMktAccounts] = useState<Record<string, string>>({});
+  // Specchio per il portale (mktPortal/<accountId>: name, posts, campaigns, responses)
+  const [mktPortal, setMktPortal] = useState<Record<string, any>>({});
   const [mktKpi, setMktKpi] = useState<Record<string, MktKpiEntry>>({});
   const [mktExpenses, setMktExpenses] = useState<Record<string, MktExpense>>({});
   const [mktReports, setMktReports] = useState<Record<string, MktMonthlyReport>>({});
@@ -2093,6 +2095,7 @@ export default function App() {
       add('editorialPosts', setEditorialPosts);
       add('mktAccounts', setMktAccounts);
       add('mktChat', setMktChat);
+      add('mktPortal', setMktPortal);
       add('mktKpi', setMktKpi);
       add('mktExpenses', setMktExpenses);
       add('mktReports', setMktReports);
@@ -2232,6 +2235,7 @@ export default function App() {
           if (chatSubs[acc]) return;
           chatSubs[acc] = watchNode(`mktChat/${acc}`, (m) => setMktChat((prev) => ({ ...prev, [acc]: m || {} })), () => {});
           subs.push(chatSubs[acc]);
+          subs.push(watchNode(`mktPortal/${acc}`, (m) => setMktPortal((prev) => ({ ...prev, [acc]: m || {} })), () => {}));
         });
       }, () => {}));
       // Vetrina Unico pubblicata (snapshot pubblici, leggibili da ogni autenticato)
@@ -2339,6 +2343,70 @@ export default function App() {
   // (functions/, vedi §18). Id deterministico per voce + check di esistenza (getNode)
   // → nessun doppione e nessun reset dello stato "letto".
   const softRemRef = useRef<Set<string>>(new Set());
+  // ---- Marketing ↔ portale clienti terzi (solo lato studio) ----
+  // 1) Specchio per il portale: post (−60/+120 gg) e campagne non in bozza, solo campi divulgabili.
+  const mktPortalSigRef = useRef<Record<string, string>>({});
+  useEffect(() => {
+    if (!currentUser || !isStudioRole(currentUser.role)) return;
+    const d0 = new Date(); const dIso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const from = dIso(new Date(d0.getTime() - 60 * 86400000)); const to = dIso(new Date(d0.getTime() + 120 * 86400000));
+    Object.values(mktAccounts).forEach((a) => {
+      if (!a || a.kind !== 'cliente' || !a.clientUid) return;
+      const posts = Object.values(editorialPosts).filter((p) => p && (p.channel === a.id || p.channel === a.name) && p.dateISO >= from && p.dateISO <= to)
+        .map((p) => ({ id: p.id, channel: a.id, dateISO: p.dateISO, time: p.time || null, topic: p.topic || null, platform: p.platform || null, caption: p.caption || null, hashtags: p.hashtags || null, status: p.status, workflow: p.workflow || null, media: (p.media || []).slice(0, 1).map((m) => ({ id: m.id, type: m.type, url: m.url, name: m.name || null })), createdAt: p.createdAt || 0 }));
+      const campaigns = (a.campaigns || []).filter((c) => c.status !== 'bozza' || c.clientResponse)
+        .map((c) => ({ id: c.id, name: c.name, platform: c.platform || null, goal: c.goal || null, status: c.status, offer: c.offer || null, start: c.start || null, startTime: c.startTime || null, end: c.end || null, endTime: c.endTime || null, budgetType: c.budgetType || 'giornaliero', budget: c.budget ?? null, audience: { location: c.audience?.location || '', ageMin: c.audience?.ageMin ?? null, ageMax: c.audience?.ageMax ?? null, interests: c.audience?.interests || '' }, ads: (c.ads || []).map((ad) => ({ ...ad, media: (ad.media || []).slice(0, 3) })), clientApprovedAt: c.clientApprovedAt || null, createdAt: c.createdAt }));
+      const payload = clean({ name: a.name, posts: Object.fromEntries(posts.map((p) => [p.id, p])), campaigns: Object.fromEntries(campaigns.map((c) => [c.id, c])) });
+      const sig = JSON.stringify(payload);
+      if (mktPortalSigRef.current[a.id] === sig) return;
+      mktPortalSigRef.current[a.id] = sig;
+      updateNode(`mktPortal/${a.id}`, { ...payload, posts: payload.posts || {}, campaigns: payload.campaigns || {}, updatedAt: Date.now() }).catch(() => {});
+    });
+  }, [mktAccounts, editorialPosts, currentUser?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 2) Risposte del cliente → applicate alla campagna (una volta sola per risposta).
+  useEffect(() => {
+    if (!currentUser || !isStudioRole(currentUser.role)) return;
+    Object.entries(mktPortal || {}).forEach(([accId, snap]: [string, any]) => {
+      const a = mktAccounts[accId];
+      if (!a || !snap?.responses) return;
+      let changed = false;
+      const camps = (a.campaigns || []).map((c) => {
+        const r = snap.responses[c.id];
+        if (!r || c.clientResponse?.at === r.at) return c;
+        changed = true;
+        return { ...c, clientResponse: { approved: !!r.approved, note: r.note || null, at: r.at }, clientApprovedAt: r.approved ? r.at : null, status: r.approved ? c.status : ('bozza' as const), updatedAt: Date.now() };
+      });
+      if (changed) handleSaveMktAccount({ ...a, campaigns: camps });
+    });
+  }, [mktPortal, mktAccounts, currentUser?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
+  // 3) Notifiche allo studio per messaggi e risposte dei clienti (il portale non può scriverle):
+  //    ogni membro le genera per sé, id deterministico + controllo per non duplicarle.
+  const mktNotifyRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (!currentUser || !isStudioRole(currentUser.role)) return;
+    const since = Date.now() - 3 * 86400000;
+    const notifySelf = (nid: string, title: string, body: string) => {
+      if (mktNotifyRef.current.has(nid)) return;
+      mktNotifyRef.current.add(nid);
+      getNode(`notifications/${currentUser.uid}/${nid}`).then((ex) => {
+        if (ex) return;
+        writeNode(`notifications/${currentUser.uid}/${nid}`, { id: nid, type: 'marketing', title, body, link: '#strategico', read: false, at: Date.now(), by: null, byName: null }).catch(() => {});
+      }).catch(() => {});
+    };
+    Object.entries(mktChat).forEach(([accId, msgs]) => {
+      const a = mktAccounts[accId];
+      if (!a?.clientUid) return;
+      Object.values(msgs || {}).forEach((m) => { if (m && m.from === a.clientUid && m.at >= since) notifySelf(`mktmsg-${m.id}`, `Nuovo messaggio da ${a.name}`, (m.text || '').slice(0, 120)); });
+    });
+    Object.entries(mktPortal || {}).forEach(([accId, snap]: [string, any]) => {
+      const a = mktAccounts[accId];
+      Object.entries(snap?.responses || {}).forEach(([cid, r]: [string, any]) => {
+        if (!a || !r || r.at < since) return;
+        const c = (a.campaigns || []).find((x) => x.id === cid);
+        notifySelf(`mktresp-${cid}-${r.at}`, r.approved ? `${a.name} ha approvato una campagna` : `${a.name} chiede modifiche a una campagna`, `${c?.name || 'Campagna'}${r.note ? ` — "${String(r.note).slice(0, 100)}"` : ''}`);
+      });
+    });
+  }, [mktChat, mktPortal, mktAccounts, currentUser?.uid]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!currentUser || !isStudioRole(currentUser.role)) return;
     const me = currentUser.uid;
@@ -4321,11 +4389,20 @@ export default function App() {
     writeNode(`mktChat/${accountId}/${id}`, msg).catch(() => showToast('Messaggio non inviato (ripubblica le regole Firebase).', 'err'));
     const isPortal = currentUser.role === 'cliente' || currentUser.role === 'partner';
     const accName = mktAccounts[accountId]?.name || myMktAccounts[accountId] || 'cliente';
-    if (isPortal) notifyStudio({ type: 'marketing', title: `Nuovo messaggio da ${accName}`, body: text.slice(0, 120), link: '#strategico' }, currentUser.uid);
-    else {
+    // Dal portale le notifiche allo studio le genera lo studio stesso (effetto mktNotifyRef): il cliente non può scriverle.
+    if (!isPortal) {
       const uid = mktAccounts[accountId]?.clientUid;
       if (uid) pushNotification(uid, { type: 'marketing', title: 'Nuovo messaggio da Strategico', body: text.slice(0, 120), link: null });
     }
+  };
+  // Portale: risposta del cliente a una campagna (approva / chiede modifiche)
+  const handleMktRespond = (accountId: string, campaignId: string, approved: boolean, note: string) => {
+    if (!currentUser) return;
+    const r = { approved, note: note || null, at: Date.now(), by: currentUser.uid };
+    setMktPortal((prev) => ({ ...prev, [accountId]: { ...(prev[accountId] || {}), responses: { ...((prev[accountId] || {}).responses || {}), [campaignId]: r } } }));
+    writeNode(`mktPortal/${accountId}/responses/${campaignId}`, r)
+      .then(() => showToast(approved ? 'Campagna approvata: grazie!' : 'Richiesta di modifiche inviata.', 'ok'))
+      .catch(() => showToast('Risposta non inviata, riprova.', 'err'));
   };
   const handleDeleteMktAccount = (id: string) => {
     const a = mktAccounts[id];
@@ -5869,8 +5946,12 @@ export default function App() {
         clientRequests={Object.values(clientRequests)}
         onCreateClientRequest={handleCreateClientRequest}
         clientQuotes={Object.values(myClientQuotes).sort((a: any, b: any) => (b.sharedAt || 0) - (a.sharedAt || 0))}
-        mktChats={Object.entries(myMktAccounts).map(([id, name]) => ({ id, name, messages: Object.values(mktChat[id] || {}) }))}
+        mktAccounts={Object.entries(myMktAccounts).map(([id, name]) => {
+          const snap = mktPortal[id] || {};
+          return { id, name: snap.name || name, messages: Object.values(mktChat[id] || {}), posts: Object.values(snap.posts || {}) as any, campaigns: Object.values(snap.campaigns || {}) as any, responses: snap.responses || {} };
+        })}
         onSendMktChat={handleSendMktChat}
+        onMktRespond={handleMktRespond}
         onQuoteChoice={handleClientQuoteChoice}
         proposte={Object.values(myProposte).filter((x: any) => x && x.title).sort((a: any, b: any) => (b.sentAt || 0) - (a.sentAt || 0))}
         onAnswerProposta={handleAnswerProposta}

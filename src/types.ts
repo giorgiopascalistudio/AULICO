@@ -1355,6 +1355,8 @@ export interface MktPaidCampaign {
   tracking?: string | null;
   utmCampaign?: string | null;
   clientApprovedAt?: number | null;
+  /** Ultima risposta del cliente dal portale (già applicata dallo studio). */
+  clientResponse?: { approved: boolean; note?: string | null; at: number } | null;
   spent?: number | null;
   /** Quota dello speso già registrata nelle Spese dell'account (evita doppioni). */
   spentRegistered?: number | null;

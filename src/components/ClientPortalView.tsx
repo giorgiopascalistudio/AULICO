@@ -4,8 +4,7 @@
  */
 
 import React, { useState, useEffect } from 'react';
-import MktChat from './MktChat';
-import type { MktChatMessage } from '../types';
+import MktPortalPanel, { type MktPortalAccount } from './MktPortalPanel';
 import { MatericoPortal } from './MatericoPortal';
 import { ServicesShowcase } from './ServicesShowcase';
 import type { MatericoRequest } from '../types';
@@ -102,8 +101,9 @@ interface ClientPortalViewProps {
   /** Preventivo interattivo: snapshot condivisi dallo studio + invio scelta voci. */
   clientQuotes?: any[];
   /** Chat marketing con Strategico (clienti terzi): un elemento per account collegato. */
-  mktChats?: { id: string; name: string; messages: MktChatMessage[] }[];
+  mktAccounts?: MktPortalAccount[];
   onSendMktChat?: (accountId: string, text: string) => void;
+  onMktRespond?: (accountId: string, campaignId: string, approved: boolean, note: string) => void;
   onQuoteChoice?: (qid: string, choice: any) => void;
   /** Proposte delle società del gruppo (clientProposte/<uid>). */
   proposte?: any[];
@@ -182,8 +182,9 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
   clientRequests,
   onCreateClientRequest,
   clientQuotes = [],
-  mktChats = [],
+  mktAccounts = [],
   onSendMktChat,
+  onMktRespond,
   onQuoteChoice,
   proposte = [],
   onAnswerProposta,
@@ -244,7 +245,6 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
   const [profileOpen, setProfileOpen] = useState(false); // modale profilo cliente
   // Overlay aperto dai widget della Dashboard cliente (così la home non scorre).
   const [dashModal, setDashModal] = useState<null | 'sogno' | 'avvisi' | 'quiz' | 'percorso' | 'preventivi' | 'proposte' | 'mkt'>(null);
-  const [mktChatId, setMktChatId] = useState<string | null>(null);
   const [selectedPostId, setSelectedPostId] = useState<string | null>(null);
   const [blogSearch, setBlogSearch] = useState('');
   const [blogFilter, setBlogFilter] = useState('all'); // chiave categoria stabile (indip. lingua)
@@ -1091,9 +1091,10 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
                       accent="#161616"
                     />
                   )}
-                  {mktChats.length > 0 && (
-                    <Tile icon={MessageCircle} label="Marketing · Strategico" sub={mktChats.length === 1 ? `Chat per ${mktChats[0].name}` : `${mktChats.length} attività`} onClick={() => { setMktChatId(mktChats[0].id); setDashModal('mkt'); }} accent="#161616" />
-                  )}
+                  {mktAccounts.length > 0 && (() => {
+                    const da = mktAccounts.reduce((s, a) => s + a.campaigns.filter((c) => c.status === 'approvazione' && !c.clientApprovedAt && !a.responses[c.id]).length, 0);
+                    return <Tile icon={MessageCircle} label="Marketing · Strategico" sub={da ? `${da} da approvare` : 'Chat, calendario, campagne'} badge={da || undefined} onClick={() => setDashModal('mkt')} accent="#161616" />;
+                  })()}
                   <Tile icon={Bell} label="Avvisi" sub={avvisiCount ? `${avvisiCount} aggiornamenti` : 'Nessun avviso'} badge={avvisiCount || undefined} onClick={() => setDashModal('avvisi')} />
                   <Tile icon={HelpCircle} label="Quiz del giorno" sub="Mettiti alla prova" onClick={() => setDashModal('quiz')} accent="#b45309" />
                   <Tile icon={Award} label="Completa il tuo profilo" sub={`${gPct}% · ${g.level.label}`} onClick={() => setDashModal('percorso')} accent={g.level.color} />
@@ -2703,21 +2704,7 @@ export const ClientPortalView: React.FC<ClientPortalViewProps> = ({
                 </div>
               )}
 
-              {dashModal === 'mkt' && (() => {
-                const cur = mktChats.find((c) => c.id === mktChatId) || mktChats[0];
-                if (!cur) return null;
-                return (
-                  <div className="flex flex-col gap-2">
-                    {mktChats.length > 1 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {mktChats.map((c) => <button key={c.id} onClick={() => setMktChatId(c.id)} className={`px-3 py-1.5 rounded-full text-[12px] font-bold border cursor-pointer ${c.id === cur.id ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white text-[#555] border-[#e2e2e2]'}`}>{c.name}</button>)}
-                      </div>
-                    )}
-                    <p className="text-[12px] text-[#6b6b6b]">Scrivi al team marketing per <b>{cur.name}</b>: idee, materiale, approvazioni.</p>
-                    <MktChat messages={cur.messages} meUid={profile.uid} otherLabel="Strategico" onSend={(t) => onSendMktChat?.(cur.id, t)} height="60vh" />
-                  </div>
-                );
-              })()}
+              {dashModal === 'mkt' && <MktPortalPanel accounts={mktAccounts} meUid={profile.uid} onSendChat={onSendMktChat} onRespond={onMktRespond} />}
               {dashModal === 'quiz' && <DailyQuiz profile={profile} projects={projects} embedded />}
 
               {dashModal === 'preventivi' && <ClientQuotesPanel quotes={clientQuotes as any} onChoice={onQuoteChoice} />}

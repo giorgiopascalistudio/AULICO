@@ -611,6 +611,18 @@
         }
       }
     },
+    "mktPortal": {
+      ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() == true && root.child('users').child(auth.uid).child('role').val() != 'cliente' && root.child('users').child(auth.uid).child('role').val() != 'partner'",
+      "$acc": {
+        ".read": "auth != null && ((root.child('users').child(auth.uid).child('active').val() == true && root.child('users').child(auth.uid).child('role').val() != 'cliente' && root.child('users').child(auth.uid).child('role').val() != 'partner') || root.child('mktAccounts').child($acc).child('clientUid').val() == auth.uid)",
+        ".write": "auth != null && (root.child('users').child(auth.uid).child('active').val() == true && root.child('users').child(auth.uid).child('role').val() != 'cliente' && root.child('users').child(auth.uid).child('role').val() != 'partner')",
+        "responses": {
+          "$cid": {
+            ".write": "auth != null && ((root.child('users').child(auth.uid).child('active').val() == true && root.child('users').child(auth.uid).child('role').val() != 'cliente' && root.child('users').child(auth.uid).child('role').val() != 'partner') || (root.child('mktAccounts').child($acc).child('clientUid').val() == auth.uid && newData.child('by').val() == auth.uid))"
+          }
+        }
+      }
+    },
     "mktClientIndex": {
       "$uid": {
         ".read": "auth != null && (auth.uid == $uid || (root.child('users').child(auth.uid).child('active').val() == true && root.child('users').child(auth.uid).child('role').val() != 'cliente' && root.child('users').child(auth.uid).child('role').val() != 'partner'))",
