@@ -438,6 +438,8 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
               const untimed = tasksOnDate(iso).filter(t => !t.time);
               const timed = tasksOnDate(iso).filter(t => !!t.time);
               const appts = apptsOn(iso).filter(a => !!a.time);
+              // Appuntamenti senza orario (es. pubblicazioni del calendario): nella fascia "senza orario"
+              const untimedAppts = apptsOn(iso).filter(a => !a.time);
               const events = [
                 ...timed.map(t => {
                   const s = hhmmToMin(t.time!);
@@ -509,9 +511,20 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         </button>
                       );
                     })}
-                    {untimed.length > 1 && (
+                    {untimed.length === 0 && untimedAppts.slice(0, 1).map(a => (
+                      <button
+                        key={a.id}
+                        onClick={(e) => { e.stopPropagation(); onSetCalDate(c); onSetCalView('day'); }}
+                        title={a.title}
+                        className="text-[10px] font-bold py-0.5 px-1.5 rounded-md text-left border-l-2 cursor-pointer inline-flex items-center gap-1 min-w-0"
+                        style={blockFill(a.societa || null, false)}
+                      >
+                        <span className="truncate">{a.title}</span>
+                      </button>
+                    ))}
+                    {untimed.length + untimedAppts.length > 1 && (
                       <button onClick={(e) => { e.stopPropagation(); onSetCalDate(c); onSetCalView('day'); }} className="text-[9px] font-bold text-gray-500 pl-1 text-left bg-transparent border-none cursor-pointer hover:text-black">
-                        +{untimed.length - 1} senza orario
+                        +{untimed.length + untimedAppts.length - 1} senza orario
                       </button>
                     )}
                   </div>
@@ -716,7 +729,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         )}
 
         <div className="flex flex-col gap-2.5">
-          {list.length > 0 ? (
+          {list.length > 0 || dayAppts.length > 0 ? (
             list.map(t => {
               const done = taskDoneOn(t, iso);
               const projModel = t.projectId ? projects.find(pr => pr.id === t.projectId) : null;
