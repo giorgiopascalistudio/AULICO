@@ -19,6 +19,7 @@ import {
   Printer, CheckCircle2, Ban, ExternalLink, UserPlus, Sparkles,
   Mail, MessageCircle, Star, Image as ImageIcon, Send, Copy, Loader2, Camera,
   CalendarHeart, FolderOpen,
+  Search, List,
 } from 'lucide-react';
 import type {
   MktAccount, MktKpiEntry, MktKpiPlatform, MktExpense, MktMonthlyReport,
@@ -29,6 +30,7 @@ import type {
 import MktPreventivi from './MktPreventivi';
 import { CampagneTab, DateTab, upcomingDates, daysUntil } from './MktCampagneDate';
 import ArchivioTab from './MktArchivio';
+import MktPresentazione from './MktPresentazione';
 import HubCestino from './HubCestino';
 import { PeriodSelect } from './PeriodSelect';
 import { eur, safeUrl } from '../utils';
@@ -279,26 +281,23 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
   const noPlan = accounts.filter((a) => (a.active !== false) && !health[a.id]?.nextPub);
   const monthSpend = expenses.filter((e) => (e.date || '').slice(0, 7) === ym).reduce((s, e) => s + (e.amount || 0), 0);
 
-  const alerts: { text: string; accId: string }[] = [];
-  accounts.forEach((a) => {
-    if (a.active === false) return;
-    const h = health[a.id];
-    if (!h) return;
-    if (h.state === 'critico') alerts.push({ text: `${a.name}: nessun contenuto recente e nessuna pubblicazione programmata.`, accId: a.id });
-    else if (!h.nextPub) alerts.push({ text: `${a.name}: nessuna pubblicazione programmata.`, accId: a.id });
-    if (a.kind === 'cliente' && !a.liberatoria) alerts.push({ text: `${a.name}: manca la LIBERATORIA — non pubblicare nulla.`, accId: a.id });
-    upcomingDates(a, 60).filter((r) => daysUntil(r.next) <= (r.d.remindDays ?? 14)).forEach((r) => {
-      const dd = daysUntil(r.next);
-      alerts.push({ text: `${a.name}: ${r.d.title} ${dd === 0 ? 'oggi' : dd === 1 ? 'domani' : `tra ${dd} giorni`} — prepara i contenuti.`, accId: a.id });
-    });
-  });
-  pendingApproval.slice(0, 3).forEach((p) => {
-    const acc = accounts.find((a) => a.id === p.channel || a.name === p.channel);
-    alerts.push({ text: `"${p.topic || 'Contenuto'}" del ${dISO(p.dateISO)} in attesa di approvazione${acc ? ` (${acc.name})` : ''}.`, accId: acc?.id || '' });
-  });
-
   const societa = accounts.filter((a) => a.kind === 'societa');
-  const clienti = accounts.filter((a) => a.kind === 'cliente');
+  const clienti = accounts.filter((a) => a.kind === 'cliente').sort((a, b) => a.name.localeCompare(b.name));
+  const [cliQ, setCliQ] = React.useState('');
+  const [cliView, setCliView] = React.useState<'griglia' | 'elenco'>('griglia');
+  const [onlyNoPlan, setOnlyNoPlan] = React.useState(false);
+  const noPlanIds = new Set(noPlan.map((a) => a.id));
+  const societaShown = onlyNoPlan ? societa.filter((a) => noPlanIds.has(a.id)) : societa;
+  const cliShown = clienti
+    .filter((a) => !onlyNoPlan || noPlanIds.has(a.id))
+    .filter((a) => !cliQ.trim() || a.name.toLowerCase().includes(cliQ.trim().toLowerCase()));
+  /** Data importante entro il preavviso (mostrata sulla card al posto del vecchio box avvisi). */
+  const soonOf = (a: MktAccount) => {
+    const r = upcomingDates(a, 60).filter((x) => daysUntil(x.next) <= (x.d.remindDays ?? 14)).sort((x, y) => x.next.localeCompare(y.next))[0];
+    if (!r) return null;
+    const dd = daysUntil(r.next);
+    return `${r.d.title} ${dd === 0 ? 'oggi' : dd === 1 ? 'domani' : `tra ${dd} gg`}`;
+  };
 
   return (
     <div className="flex flex-col gap-5 text-left">
@@ -340,46 +339,93 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
           { l: 'In attesa di approvazione', v: String(pendingApproval.length), c: pendingApproval.length ? '#b45309' : undefined },
           { l: 'Account senza programmazione', v: String(noPlan.length), c: noPlan.length ? '#e11d48' : undefined },
           { l: 'Spese del mese', v: eur(monthSpend) },
-        ].map((k) => (
-          <div key={k.l} className="bg-white border border-[#e2e2e2] rounded-[18px] p-4 shadow-sm">
-            <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#a0a0a0]">{k.l}</p>
-            <p className="text-[20px] font-black mt-1 leading-none" style={{ color: k.c || '#161616' }}>{k.v}</p>
-          </div>
-        ))}
+        ].map((k) => {
+          const filt = k.l === 'Account senza programmazione';
+          const on = filt && onlyNoPlan;
+          const body = (
+            <>
+              <p className="text-[10.5px] font-bold uppercase tracking-wider text-[#a0a0a0]">{k.l}</p>
+              <p className="text-[20px] font-black mt-1 leading-none" style={{ color: k.c || '#161616' }}>{k.v}</p>
+              {filt && noPlan.length > 0 && <p className="text-[11px] font-bold text-[#767676] mt-1.5">{on ? 'Filtro attivo · mostra tutti' : 'Tocca per vederli'}</p>}
+            </>
+          );
+          return filt && noPlan.length > 0 ? (
+            <button key={k.l} onClick={() => setOnlyNoPlan((v) => !v)} className={`text-left bg-white border rounded-[18px] p-4 shadow-sm cursor-pointer hover:shadow-md transition-shadow ${on ? 'border-[#161616] ring-2 ring-[#161616]' : 'border-[#e2e2e2]'}`}>{body}</button>
+          ) : (
+            <div key={k.l} className="bg-white border border-[#e2e2e2] rounded-[18px] p-4 shadow-sm">{body}</div>
+          );
+        })}
       </div>
-
-      {/* Alert automatici */}
-      {alerts.length > 0 && (
-        <div className="bg-white border border-[#f3d9b1] rounded-[20px] p-4">
-          <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#b45309] inline-flex items-center gap-1.5 mb-2"><AlertTriangle className="w-3.5 h-3.5" /> Richiede attenzione</p>
-          <div className="flex flex-col gap-1.5">
-            {alerts.slice(0, 6).map((a, i) => (
-              <button key={i} onClick={() => a.accId && onOpen(a.accId)} className="text-left text-[12.5px] text-[#555] hover:text-[#161616] cursor-pointer bg-transparent border-none p-0 font-semibold">
-                · {a.text}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
 
       {/* Account: società del gruppo */}
       <div>
+        {onlyNoPlan && (
+          <div className="mb-3 flex items-center justify-between gap-2 rounded-[14px] bg-[#161616] text-white px-4 py-2.5">
+            <span className="text-[12.5px] font-bold">Solo gli account senza programmazione ({noPlan.length})</span>
+            <button onClick={() => setOnlyNoPlan(false)} className="text-[12px] font-bold text-white/80 hover:text-white bg-transparent border-none cursor-pointer underline">Mostra tutti</button>
+          </div>
+        )}
         <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] mb-2">Società del gruppo</p>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {societa.map((a) => <AccountCard key={a.id} acc={a} h={health[a.id]} onOpen={onOpen} />)}
-        </div>
+        {societaShown.length === 0 ? (
+          <p className="text-[12.5px] text-[#767676] bg-white border border-[#e2e2e2] rounded-[20px] p-4 text-center">Tutte le società hanno contenuti programmati.</p>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {societaShown.map((a) => <AccountCard key={a.id} acc={a} h={health[a.id]} soon={soonOf(a)} onOpen={onOpen} />)}
+          </div>
+        )}
       </div>
 
       {/* Account: clienti terzi */}
       <div>
-        <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] mb-2">Clienti terzi</p>
+        <div className="flex items-center justify-between gap-2 flex-wrap mb-2">
+          <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Clienti terzi{clienti.length ? ` · ${clienti.length}` : ''}</p>
+          {clienti.length > 0 && (
+            <div className="flex items-center gap-2">
+              <div className="relative">
+                <Search className="w-4 h-4 text-[#9a9a9a] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input value={cliQ} onChange={(e) => setCliQ(e.target.value)} placeholder="Cerca cliente…" className="pl-8 pr-3 py-1.5 rounded-xl border border-[#e2e2e2] text-[12.5px] outline-none focus:border-[#161616] bg-white w-[200px]" />
+              </div>
+              <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px]">
+                {([['griglia', LayoutGrid, 'Griglia'], ['elenco', List, 'Elenco']] as const).map(([id, Icon, l]) => (
+                  <button key={id} onClick={() => setCliView(id)} title={l} className={`inline-flex items-center gap-1 text-[11.5px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer border-none ${cliView === id ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}><Icon className="w-3.5 h-3.5" /> {l}</button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
         {clienti.length === 0 ? (
           <p className="text-[13px] text-[#767676] bg-white border border-[#e2e2e2] rounded-[20px] p-6 text-center">
             Nessun cliente terzo. {canEdit ? 'Aggiungilo con "Nuovo cliente".' : ''}
           </p>
+        ) : cliShown.length === 0 ? (
+          <p className="text-[13px] text-[#767676] bg-white border border-[#e2e2e2] rounded-[20px] p-6 text-center">{onlyNoPlan && !cliQ.trim() ? 'Tutti i clienti hanno contenuti programmati.' : `Nessun cliente trovato per "${cliQ}".`}</p>
+        ) : cliView === 'griglia' ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+            {cliShown.map((a) => <AccountCard key={a.id} acc={a} h={health[a.id]} soon={soonOf(a)} onOpen={onOpen} />)}
+          </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {clienti.map((a) => <AccountCard key={a.id} acc={a} h={health[a.id]} onOpen={onOpen} />)}
+          <div className="bg-white border border-[#e2e2e2] rounded-[20px] overflow-hidden">
+            <div className="hidden md:grid grid-cols-[2fr_1fr_1fr_1fr_1fr] gap-3 px-4 py-2 bg-[#f7f6f4] border-b border-[#eee] text-[10.5px] font-extrabold uppercase tracking-wider text-[#767676]">
+              <span>Cliente</span><span>Stato</span><span>Ultimo post</span><span>Prossima</span><span>In lavorazione</span>
+            </div>
+            {cliShown.map((a) => {
+              const h = health[a.id]; const st = HEALTH[h?.state || 'regolare'];
+              return (
+                <button key={a.id} onClick={() => onOpen(a.id)} className={`w-full text-left grid grid-cols-2 md:grid-cols-[2fr_1fr_1fr_1fr_1fr] gap-x-3 gap-y-1 items-center px-4 py-2.5 border-b border-[#f2f2f2] last:border-b-0 bg-white hover:bg-[#faf9f7] cursor-pointer border-x-0 border-t-0 ${a.active === false ? 'opacity-60' : ''}`}>
+                  <span className="min-w-0 inline-flex items-center gap-2 col-span-2 md:col-span-1">
+                    <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: dotOf(a) }} />
+                    <b className="text-[13px] text-[#161616] truncate">{a.name}</b>
+                    {a.active === false && <span className="text-[10.5px] text-[#8f8f8f] font-bold">sospeso</span>}
+                    {soonOf(a) && <span className="text-[10.5px] font-bold text-amber-800 bg-amber-50 rounded px-1.5 py-0.5 shrink-0">★ {soonOf(a)}</span>}
+                    {!a.liberatoria && <span title="Manca la liberatoria: non pubblicare nulla" className="text-[10px] font-extrabold text-rose-600 inline-flex items-center gap-0.5 shrink-0"><Ban className="w-3 h-3" /> NO LIBERATORIA</span>}
+                  </span>
+                  <span><span className="text-[10.5px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full" style={{ color: st.color, background: st.bg }}>{st.label}</span></span>
+                  <span className="text-[12px] text-[#555] font-semibold"><span className="md:hidden text-[#8f8f8f]">Ultimo post: </span>{h?.lastPub ? dISO(h.lastPub) : '—'}</span>
+                  <span className="text-[12px] text-[#555] font-semibold"><span className="md:hidden text-[#8f8f8f]">Prossima: </span>{h?.nextPub ? dISO(h.nextPub) : '—'}</span>
+                  <span className="text-[12px] text-[#555] font-semibold"><span className="md:hidden text-[#8f8f8f]">In lavorazione: </span>{h?.inLavorazione ?? 0}</span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
@@ -420,29 +466,28 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
   );
 };
 
-const AccountCard: React.FC<{ acc: MktAccount; h?: ReturnType<typeof healthOf>; onOpen: (id: string) => void }> = ({ acc, h, onOpen }) => {
+const AccountCard: React.FC<{ acc: MktAccount; h?: ReturnType<typeof healthOf>; soon?: string | null; onOpen: (id: string) => void }> = ({ acc, h, soon, onOpen }) => {
   const st = HEALTH[h?.state || 'regolare'];
   const inactive = acc.active === false;
   return (
     <button
       onClick={() => onOpen(acc.id)}
-      className={`text-left bg-white border border-[#e2e2e2] rounded-[22px] p-4 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer ${inactive ? 'opacity-60' : ''}`}
+      className={`text-left bg-white border border-[#e2e2e2] rounded-[20px] p-3.5 shadow-sm hover:shadow-md hover:-translate-y-0.5 transition-all cursor-pointer flex flex-col gap-2 min-w-0 ${inactive ? 'opacity-60' : ''}`}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-2 min-w-0">
-          <span className="w-3 h-3 rounded-full shrink-0" style={{ background: dotOf(acc) }} />
-          <b className="text-[14.5px] text-[#161616] truncate">{acc.name}</b>
-        </span>
-        <span className="text-[10.5px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full shrink-0" style={{ color: st.color, background: st.bg }}>{st.label}</span>
+      <span className="inline-flex items-center gap-2 min-w-0">
+        <span className="w-3 h-3 rounded-full shrink-0" style={{ background: dotOf(acc) }} />
+        <b className="text-[14px] text-[#161616] truncate">{acc.name}</b>
+      </span>
+      <span className="self-start text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full" style={{ color: st.color, background: st.bg }}>{st.label}</span>
+      <div className="flex flex-col gap-0.5 text-[11.5px] text-[#6b6b6b] font-semibold">
+        <span className="flex justify-between gap-2"><span>Ultimo post</span><b className="text-[#555]">{h?.lastPub ? dISO(h.lastPub) : '—'}</b></span>
+        <span className="flex justify-between gap-2"><span>Prossima</span><b className="text-[#555]">{h?.nextPub ? dISO(h.nextPub) : '—'}</b></span>
+        <span className="flex justify-between gap-2"><span>In lavorazione</span><b className="text-[#555]">{h?.inLavorazione ?? 0}</b></span>
       </div>
-      <div className="mt-2.5 grid grid-cols-2 gap-1 text-[11.5px] text-[#6b6b6b] font-semibold">
-        <span>Ultimo post: <b className="text-[#555]">{h?.lastPub ? dISO(h.lastPub) : '—'}</b></span>
-        <span>Prossima: <b className="text-[#555]">{h?.nextPub ? dISO(h.nextPub) : '—'}</b></span>
-        <span>In lavorazione: <b className="text-[#555]">{h?.inLavorazione ?? 0}</b></span>
-        <span>{acc.kind === 'societa' ? 'Società' : 'Cliente terzo'}{inactive ? ' · sospeso' : ''}</span>
-      </div>
+      <span className="text-[11px] text-[#8f8f8f] font-semibold">{acc.kind === 'societa' ? 'Società' : 'Cliente terzo'}{inactive ? ' · sospeso' : ''}</span>
+      {soon && <span className="text-[10.5px] font-bold text-amber-800 bg-amber-50 rounded px-1.5 py-0.5 truncate">★ {soon}</span>}
       {acc.kind === 'cliente' && !acc.liberatoria && (
-        <p className="mt-2 text-[11.5px] font-extrabold text-rose-600 inline-flex items-center gap-1"><Ban className="w-3 h-3" /> NON PUBBLICARE NULLA — manca la liberatoria</p>
+        <p className="text-[10.5px] font-extrabold text-rose-600 inline-flex items-center gap-1 leading-tight"><Ban className="w-3 h-3 shrink-0" /> NON PUBBLICARE — manca la liberatoria</p>
       )}
     </button>
   );
@@ -502,6 +547,7 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
   const noLib = acc.kind === 'cliente' && !acc.liberatoria;
   const accChannel = [{ key: acc.id, label: acc.name, color: dotOf(acc) }];
   const accPosts = postsOf(acc, posts);
+  const [presOpen, setPresOpen] = React.useState(false);
 
   return (
     <div className="flex flex-col gap-4 text-left">
@@ -523,6 +569,9 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
             </p>
           </div>
         </div>
+        <button onClick={() => setPresOpen(true)} title="Presentazione dettagliata del lavoro marketing per questo cliente (PDF o PowerPoint)" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#161616] hover:bg-black text-white text-[12.5px] font-bold cursor-pointer border-none shrink-0"><Printer className="w-4 h-4" /> Report cliente</button>
+      </div>
+      <div className="flex">
         <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px] flex-wrap">
           {WS_TABS.map(({ id, label, icon: Icon }) => (
             <button key={id} onClick={() => onTab(id)} className={`inline-flex items-center gap-1.5 text-[12px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer border-none ${tab === id ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}>
@@ -540,6 +589,7 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
         </div>
       )}
 
+      {presOpen && <MktPresentazione acc={acc} posts={accPosts} kpi={p.kpi} expenses={p.expenses} metricLabels={KPI_METRICS} onClose={() => setPresOpen(false)} />}
       {tab === 'panoramica' && <PanoramicaTab {...p} />}
       {tab === 'calendario' && (
         <EditorialCalendar
