@@ -678,6 +678,16 @@ reporting/redditività, integrazioni esterne
   budget, fine, pubblico, CTA, link) → in pubblicazione l'effetto in MarketingHub crea/aggiorna la campagna
   `spons-<post>` e la spesa `spons-<post>` (spentRegistered = totale, niente doppioni). Regole `mktClientContacts`
   e `mktFiles` pubblicate via CLI.
+  **Agenda e dashboard (02/12)**: `agendaFor(socScope, sezione?, extraAppts?)` in App (riusata dalla route calendario
+  e dalle dashboard). **Dashboard Marketing** = portale del gruppo 'marketing' di Strategico (`MktDashboard`: schede
+  situazione clienti + `agendaFor('strategico', 'marketing', pubAppts)`). Campo **`sezione`** su Task/Appointment
+  (stato `entrySez` nel popup unico, chip "Sezione: Marketing"): l'agenda di una sezione mostra solo le sue voci.
+  Pubblicazioni del calendario editoriale = appuntamenti sintetici `pub-<id>` con `readOnly` (niente modifica/
+  elimina, niente testi/foto). Agenda personale di Aulico parte da "Le mie" (opzione "Tutte le società"); nelle
+  agende di società niente voci "Personale" (solo holding). Popup impegno/appuntamento: titolo corretto, largo a due
+  colonne, pulsanti nel footer del Modal. Settimana: appuntamenti senza orario nella fascia "senza orario".
+  Classi `.btn/.qi/.qlbl` ora globali in index.css (@layer components); campi :disabled grigi. Barra Strategico
+  senza PRIMARY_SECTIONS (un solo elenco), etichette "Area Commerciale/Direzione", niente "&".
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
   Marketing; nelle società operative resta `mkt-calendario` ma in **sola lettura** (consultazione).
   ⚠️ **Centro Marketing (§22-septies)** — la sezione Marketing di Strategico è stata RISTRUTTURATA
