@@ -686,6 +686,12 @@ reporting/redditività, integrazioni esterne
   elimina, niente testi/foto). Agenda personale di Aulico parte da "Le mie" (opzione "Tutte le società"); nelle
   agende di società niente voci "Personale" (solo holding). Popup impegno/appuntamento: titolo corretto, largo a due
   colonne, pulsanti nel footer del Modal. Settimana: appuntamenti senza orario nella fascia "senza orario".
+  **Manutenzione dal Gestionale (01/12)**: Strategico → Sviluppo Software → **Gestionale** (`sw-gestionale`, view
+  `gestionale`, `MaintenancePanel`): apri/chiudi il sito, "fai entrare tutto il team", account ammessi uno per uno.
+  Nodo **`appConfig/maintenance`** `{enabled, teamOpen, allowUids, updatedAt, byName}` (read pubblica, write solo admin;
+  regola pubblicata via CLI). `src/maintenance.ts`: le costanti sono solo il FALLBACK finché il nodo non esiste;
+  `effectiveMaintenance` + `isMaintenanceBlocked(m, email, uid, profile)`. Il proprietario (OWNER_EMAILS) entra sempre.
+  La schermata di manutenzione ha sempre "Accesso riservato" → login completo (Google o email).
   Classi `.btn/.qi/.qlbl` ora globali in index.css (@layer components); campi :disabled grigi. Barra Strategico
   senza PRIMARY_SECTIONS (un solo elenco), etichette "Area Commerciale/Direzione", niente "&".
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
