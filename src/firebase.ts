@@ -178,7 +178,17 @@ export const clean = (val: any) => JSON.parse(JSON.stringify(val ?? null));
 export const watchNode = (path: string, cb: (val: any) => void, onErr?: (e: any) => void) =>
   onValue(ref(db, path), (snap) => cb(snap.val()), onErr);
 export const getNode = async (path: string) => (await get(ref(db, path))).val();
-export const writeNode = (path: string, val: any) => set(ref(db, path), clean(val));
+// Ogni notifica nuova scritta in notifications/<uid>/<id> parte anche come push sui dispositivi
+// del destinatario (src/push.ts → Worker). Best effort: l'esito della scrittura non cambia.
+const NTF_PATH = /^notifications\/([^/]+)\/([^/]+)$/;
+export const writeNode = (path: string, val: any) => {
+  const p = set(ref(db, path), clean(val));
+  const m = NTF_PATH.exec(path);
+  if (m && val && typeof val === 'object' && val.title && !val.read) {
+    p.then(() => import('./push').then((x) => x.sendPushTo(m[1], { title: val.title, body: val.body, link: val.link, tag: m[2] }))).catch(() => {});
+  }
+  return p;
+};
 export const updateNode = (path: string, patch: any) => update(ref(db, path), clean(patch));
 export const removeNode = (path: string) => remove(ref(db, path));
 

@@ -20,10 +20,18 @@
  *  - FIREBASE_SERVICE_ACCOUNT : JSON della service account (Project settings →
  *    Service accounts → Generate new private key)
  *  - FIREBASE_DB_URL          : URL del Realtime Database (default sotto)
+ *  - VAPID_PRIVATE_JWK        : (facoltativo) chiave privata delle notifiche push: se c'è, ogni
+ *    notifica parte anche come push sui dispositivi iscritti (pushSubs/<uid>), vedi src/push.ts
  */
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getDatabase } from 'firebase-admin/database';
 import { syncGa4Kpis } from './socialKpi.mjs';
+import { sendWebPush } from '../cloudflare-worker/webpush.js';
+
+const VAPID_PUBLIC_KEY = 'BAivqs8MaNQIebFztehsBMlPQAEIiAHKuHhJqrL0QIADAWLRmF-CGtbn3X30KTjfdOZCy2p7K0NfW1w3S6ZQM2I';
+const vapid = process.env.VAPID_PRIVATE_JWK
+  ? { publicKey: VAPID_PUBLIC_KEY, privateJwk: JSON.parse(process.env.VAPID_PRIVATE_JWK), subject: 'https://giorgiopascalistudio.github.io/AULICO/' }
+  : null;
 
 const DB_URL = process.env.FIREBASE_DB_URL
   || 'https://aulico-228bd-default-rtdb.europe-west1.firebasedatabase.app';
@@ -59,6 +67,21 @@ async function pushNotification(uid, payload) {
     id, type: payload.type, title: payload.title, body: payload.body || null, link: payload.link || null,
     read: false, at: Date.now(), by: 'system', byName: 'Sistema',
   });
+  await sendPush(uid, { title: payload.title, body: payload.body || '', link: payload.link || '', tag: id });
+}
+
+/** Push sui dispositivi iscritti dell'utente (best effort, pulisce le iscrizioni scadute). */
+async function sendPush(uid, payload) {
+  if (!vapid) return;
+  try {
+    const subs = (await db.ref(`pushSubs/${uid}`).get()).val() || {};
+    for (const [sid, sub] of Object.entries(subs)) {
+      const r = await sendWebPush(sub, payload, vapid).catch(() => ({ ok: false, gone: false }));
+      if (r.gone) await db.ref(`pushSubs/${uid}/${sid}`).remove();
+    }
+  } catch (e) {
+    console.warn('push', uid, e && e.message);
+  }
 }
 const notifyAll = (members, p) => Promise.all(members.map((m) => pushNotification(m.uid, p)));
 

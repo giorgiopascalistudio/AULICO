@@ -16,9 +16,15 @@
  *  - FIREBASE_PROJECT_ID   : project id (default 'aulico-228bd')
  * NB: FIREBASE_API_KEY non serve più (la verifica del token è locale).
  *
+ *  - VAPID_PRIVATE_JWK : chiave privata delle notifiche push (JSON JWK) — per kind:'push'
+ * Var: VAPID_PUBLIC_KEY (in wrangler.toml, è pubblica)
+ *
  * Body atteso: { prompt: string, system?: string, maxTokens?: number }
+ *   oppure     { kind: 'push', subs: PushSubscriptionJSON[], payload: { title, body?, link?, tag? } }
  * Header:      Authorization: Bearer <Firebase ID token>
  */
+import { sendWebPush } from './webpush.js';
+
 const DEFAULT_DB_URL = 'https://aulico-228bd-default-rtdb.europe-west1.firebasedatabase.app';
 const DEFAULT_PROJECT_ID = 'aulico-228bd';
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -114,6 +120,29 @@ export default {
       // 2) input
       const body = await request.json();
       const { prompt, system, maxTokens } = body;
+
+      // 2-push) Notifica push ai dispositivi indicati (le iscrizioni le legge il client da pushSubs/<uid>).
+      if (body.kind === 'push') {
+        if (!env.VAPID_PRIVATE_JWK || !env.VAPID_PUBLIC_KEY) return json({ error: 'push-not-configured' }, 501);
+        const subs = Array.isArray(body.subs) ? body.subs.slice(0, 40) : [];
+        const p = body.payload || {};
+        const payload = {
+          title: String(p.title || 'Aulico').slice(0, 120),
+          body: p.body ? String(p.body).slice(0, 300) : '',
+          link: typeof p.link === 'string' && p.link.startsWith('#') ? p.link.slice(0, 200) : '',
+          tag: p.tag ? String(p.tag).slice(0, 80) : undefined,
+        };
+        const vapid = {
+          publicKey: env.VAPID_PUBLIC_KEY,
+          privateJwk: JSON.parse(env.VAPID_PRIVATE_JWK),
+          subject: env.VAPID_SUBJECT || 'https://giorgiopascalistudio.github.io/AULICO/',
+        };
+        const results = await Promise.all(subs.map((sub) => sendWebPush(sub, payload, vapid).catch(() => ({ ok: false, gone: false }))));
+        return json({
+          sent: results.filter((r) => r.ok).length,
+          gone: subs.filter((_, i) => results[i].gone).map((sub) => sub && sub.endpoint),
+        });
+      }
 
       // 2-img) Generazione immagine (bozza) da foto reale + stile, via Cloudflare
       //        Workers AI (img2img). Richiede il binding [ai] in wrangler.toml.

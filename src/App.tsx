@@ -208,6 +208,8 @@ const MatericoHomeView = React.lazy(() => import('./components/MatericoHomeView'
 const PianoFinanziarioView = React.lazy(() => import('./components/PianoFinanziarioView').then((m) => ({ default: m.PianoFinanziarioView })));
 const ProgFatturazioneView = React.lazy(() => import('./components/ProgFatturazioneView').then((m) => ({ default: m.ProgFatturazioneView })));
 const CommercialeView = React.lazy(() => import('./components/CommercialeView').then((m) => ({ default: m.CommercialeView })));
+import { PushToggle } from './components/PushToggle';
+import { registerPushWorker, refreshPushSub } from './push';
 const MaintenancePanel = React.lazy(() => import('./components/MaintenancePanel').then((m) => ({ default: m.MaintenancePanel })));
 const DevReportsView = React.lazy(() => import('./components/DevReportsView').then((m) => ({ default: m.DevReportsView })));
 const ComplianceView = React.lazy(() => import('./components/ComplianceView').then((m) => ({ default: m.ComplianceView })));
@@ -598,6 +600,8 @@ export default function App() {
 
   // Active session profile
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
+  // Notifiche push: service worker sempre registrato + iscrizione del dispositivo riallineata nel DB
+  useEffect(() => { if (!currentUser?.uid) return; registerPushWorker().then(() => refreshPushSub(currentUser.uid)); }, [currentUser?.uid]);
   // Proprio record users/<uid> SEMPRE disponibile (anche se non attivo): serve
   // a decidere registrazione/attesa/rifiuto anche per cliente/azienda non-active.
   const [ownProfile, setOwnProfile] = useState<UserProfile | null>(null);
@@ -7067,8 +7071,8 @@ export default function App() {
                   canEdit={currentUser.role === 'admin' && secOp}
                   myName={currentUser.name || ''}
                   onSave={async (cfg) => {
-                    try { await writeNode('appConfig/maintenance', cfg); showToast(cfg.enabled ? 'Manutenzione aggiornata.' : 'Sito aperto a tutti.', 'success'); }
-                    catch (e: any) { showToast('Salvataggio non riuscito: ' + (e?.message || e), 'error'); }
+                    try { await writeNode('appConfig/maintenance', cfg); showToast(cfg.enabled ? 'Manutenzione aggiornata.' : 'Sito aperto a tutti.', 'ok'); }
+                    catch (e: any) { showToast('Salvataggio non riuscito: ' + (e?.message || e), 'err'); }
                   }}
                   onOpenReports={() => { window.location.hash = '#strategico/sw-aulico'; }}
                 />
@@ -7941,6 +7945,9 @@ export default function App() {
           <button onClick={handleSaveOwnProfile} className="py-2.5 rounded-xl bg-[#1b1b1b] hover:bg-black text-white font-bold text-[13px] cursor-pointer border-none w-full mt-1">
             Salva dati personali
           </button>
+
+          {/* Notifiche push vere su questo dispositivo (anche ad app chiusa) */}
+          <PushToggle uid={currentUser.uid} onToast={(m, t) => showToast(m, t === 'err' ? 'err' : 'ok')} />
 
           {/* Il proprio report settimanale/mensile: sta QUI perché non tutti hanno
               accesso a Risorse Umane → Report & Tempi (dove l'HR li vede tutti). */}

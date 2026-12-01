@@ -6,6 +6,10 @@ compatibility_date = "2024-11-01"
 [ai]
 binding = "AI"
 
+[vars]
+VAPID_PUBLIC_KEY = "BAivqs8MaNQIebFztehsBMlPQAEIiAHKuHhJqrL0QIADAWLRmF-CGtbn3X30KTjfdOZCy2p7K0NfW1w3S6ZQM2I"
+
 # Secret (NON metterli qui): impostali con
 #   wrangler secret put FIREBASE_API_KEY
 #   wrangler secret put GEMINI_KEY
+#   wrangler secret put VAPID_PRIVATE_JWK   (notifiche push)

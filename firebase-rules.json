@@ -525,6 +525,14 @@
       ".read": "auth != null && root.child('users').child(auth.uid).child('active').val() == true && root.child('users').child(auth.uid).child('role').val() != 'cliente' && root.child('users').child(auth.uid).child('role').val() != 'partner'",
       ".write": "auth != null && root.child('users').child(auth.uid).child('active').val() == true && root.child('users').child(auth.uid).child('role').val() != 'cliente' && root.child('users').child(auth.uid).child('role').val() != 'partner'"
     },
+    "pushSubs": {
+      "$uid": {
+        ".read": "auth != null",
+        "$sid": {
+          ".write": "auth != null && (auth.uid == $uid || !newData.exists())"
+        }
+      }
+    },
     "appConfig": {
       "maintenance": {
         ".read": true,

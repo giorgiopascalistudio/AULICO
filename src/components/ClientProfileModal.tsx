@@ -12,6 +12,7 @@ import { X, Camera, Lock, MapPin, Mail, Trash2, Check, Loader2, Phone } from 'lu
 import { UserProfile } from '../types';
 import { auth, updateNode, writeNode, changePassword } from '../firebase';
 import { NewsletterButton } from './NewsletterButton';
+import { PushToggle } from './PushToggle';
 
 export const ClientProfileModal: React.FC<{
   profile: UserProfile;
@@ -149,6 +150,9 @@ export const ClientProfileModal: React.FC<{
             <div className="text-[12.5px] text-[#555] inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5 text-emerald-600" /> Privacy accettata{profile.privacyAcceptedAt ? ` il ${new Date(profile.privacyAcceptedAt).toLocaleDateString('it-IT')}` : ''}.</div>
             <NewsletterButton uid={profile.uid} name={profile.name} email={profile.email} variant="inline" />
           </div>
+
+          {/* Notifiche push sul dispositivo */}
+          <PushToggle uid={profile.uid} onToast={(m, t) => onToast(m, t === 'err' ? 'err' : 'ok')} />
 
           {/* Elimina account */}
           <div className="border-t border-[#f0f0f0] pt-4">
