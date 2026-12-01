@@ -172,22 +172,30 @@ interface Props {
   onTrashDeleteForever?: (t: TrashItem) => void;
 }
 
-type WsTab = 'panoramica' | 'chat' | 'calendario' | 'workflow' | 'kpi' | 'campagne' | 'date' | 'archivio' | 'spese' | 'report' | 'eventi' | 'blog' | 'altro';
+type WsTab = 'panoramica' | 'chat' | 'calendario' | 'workflow' | 'kpi' | 'campagne' | 'date' | 'archivio' | 'spese' | 'report' | 'eventi' | 'blog' | 'recensioni';
 const WS_TABS: { id: WsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
-  { id: 'panoramica', label: 'Panoramica', icon: LayoutGrid },
+  { id: 'panoramica', label: 'Scheda cliente', icon: LayoutGrid },
   { id: 'chat', label: 'Chat', icon: MessageCircle },
   { id: 'calendario', label: 'Calendario', icon: CalendarIcon },
   { id: 'workflow', label: 'Workflow', icon: ListChecks },
-  { id: 'kpi', label: 'KPI', icon: BarChart3 },
   { id: 'campagne', label: 'Campagne', icon: Megaphone },
   { id: 'date', label: 'Date importanti', icon: CalendarHeart },
   { id: 'archivio', label: 'Archivio', icon: FolderOpen },
+  { id: 'blog', label: 'Blog e newsletter', icon: Newspaper },
+  { id: 'eventi', label: 'Eventi e gadget', icon: Gift },
+  { id: 'recensioni', label: 'Recensioni', icon: Star },
+  { id: 'kpi', label: 'KPI', icon: BarChart3 },
   { id: 'spese', label: 'Spese', icon: Wallet },
   { id: 'report', label: 'Report', icon: FileText },
-  { id: 'eventi', label: 'Eventi e gadget', icon: Gift },
-  { id: 'blog', label: 'Blog', icon: Newspaper },
-  { id: 'altro', label: 'Altro', icon: Sparkles },
 ];
+/** Flusso di lavoro: produco → misuro → presento. */
+const WS_GROUPS: { id: string; label: string; tabs: WsTab[] }[] = [
+  { id: 'panoramica', label: 'Panoramica', tabs: ['panoramica', 'chat'] },
+  { id: 'produzione', label: 'Produzione', tabs: ['calendario', 'workflow', 'campagne', 'date', 'archivio', 'blog', 'eventi', 'recensioni'] },
+  { id: 'analisi', label: 'Analisi', tabs: ['kpi', 'spese'] },
+  { id: 'report', label: 'Report', tabs: ['report'] },
+];
+const groupOf = (t: WsTab) => WS_GROUPS.find((g) => g.tabs.includes(t)) || WS_GROUPS[0];
 
 // ============================================================================
 export const MarketingHub: React.FC<Props> = (props) => {
@@ -577,14 +585,31 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
           </div>
         </div>
       </div>
-      <div className="flex">
-        <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px] flex-wrap">
-          {WS_TABS.filter((t) => t.id !== 'chat' || acc.kind === 'cliente').map(({ id, label, icon: Icon }) => (
-            <button key={id} onClick={() => onTab(id)} className={`inline-flex items-center gap-1.5 text-[12px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer border-none ${tab === id ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}>
-              <Icon className="w-3.5 h-3.5" /> {label}
-            </button>
-          ))}
+      <div className="flex flex-col gap-2">
+        <div className="flex items-center gap-1 flex-wrap">
+          {WS_GROUPS.map((g, gi) => {
+            const on = groupOf(tab).id === g.id;
+            return (
+              <React.Fragment key={g.id}>
+                {gi > 0 && <ChevronRight className="w-3.5 h-3.5 text-[#c0c0c0]" />}
+                <button onClick={() => onTab(g.tabs[0])} className={`text-[13px] font-extrabold px-3.5 py-2 rounded-xl cursor-pointer border ${on ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white text-[#555] border-[#e2e2e2] hover:border-[#c0c0c0]'}`}>{g.label}</button>
+              </React.Fragment>
+            );
+          })}
         </div>
+        {groupOf(tab).tabs.length > 1 && (
+          <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px] flex-wrap self-start">
+            {groupOf(tab).tabs.filter((t) => t !== 'chat' || acc.kind === 'cliente').map((id) => {
+              const t = WS_TABS.find((x) => x.id === id)!;
+              const Icon = t.icon;
+              return (
+                <button key={id} onClick={() => onTab(id)} className={`inline-flex items-center gap-1.5 text-[12px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer border-none ${tab === id ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}>
+                  <Icon className="w-3.5 h-3.5" /> {t.label}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* LIBERATORIA mancante → avviso permanente (PDF) */}
@@ -631,7 +656,12 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
         />
       )}
       {tab === 'campagne' && <CampagneTab acc={acc} canEdit={canEdit} assets={p.assets || []} onSaveAccount={p.onSaveAccount} onSaveExpense={p.onSaveExpense} />}
-      {tab === 'date' && <DateTab acc={acc} canEdit={canEdit} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} />}
+      {tab === 'date' && (
+        <div className="flex flex-col gap-6">
+          <DateTab acc={acc} canEdit={canEdit} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} />
+          <div className="border-t border-[#e6e6e6] pt-5"><AltroTab only="ricorrenza" acc={acc} canEdit={canEdit} contacts={p.contacts || []} cantierePhotos={[]} outreach={p.outreach || []} onSaveOutreach={p.onSaveOutreach} onDeleteOutreach={p.onDeleteOutreach} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} /></div>
+        </div>
+      )}
       {tab === 'archivio' && (
         <ArchivioTab
           acc={acc}
@@ -662,20 +692,14 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
           onSaveReport={p.onSaveReport}
         />
       )}
-      {(tab === 'eventi' || tab === 'blog') && <ExtrasTab acc={acc} kindTab={tab} extras={p.extras} canEdit={canEdit} onSave={p.onSaveExtra} onDelete={p.onDeleteExtra} />}
-      {tab === 'altro' && (
-        <AltroTab
-          acc={acc}
-          canEdit={canEdit}
-          contacts={p.contacts || []}
-          cantierePhotos={p.cantierePhotos || []}
-          outreach={p.outreach || []}
-          onSaveOutreach={p.onSaveOutreach}
-          onDeleteOutreach={p.onDeleteOutreach}
-          onSaveAccount={p.onSaveAccount}
-          onSavePost={p.onSavePost}
-        />
+      {tab === 'eventi' && <ExtrasTab acc={acc} kindTab="eventi" extras={p.extras} canEdit={canEdit} onSave={p.onSaveExtra} onDelete={p.onDeleteExtra} />}
+      {tab === 'blog' && (
+        <div className="flex flex-col gap-6">
+          <ExtrasTab acc={acc} kindTab="blog" extras={p.extras} canEdit={canEdit} onSave={p.onSaveExtra} onDelete={p.onDeleteExtra} />
+          <div className="border-t border-[#e6e6e6] pt-5"><AltroTab only="newsletter" acc={acc} canEdit={canEdit} contacts={p.contacts || []} cantierePhotos={[]} outreach={p.outreach || []} onSaveOutreach={p.onSaveOutreach} onDeleteOutreach={p.onDeleteOutreach} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} /></div>
+        </div>
       )}
+      {tab === 'recensioni' && <AltroTab only="recensione" acc={acc} canEdit={canEdit} contacts={p.contacts || []} cantierePhotos={[]} outreach={p.outreach || []} onSaveOutreach={p.onSaveOutreach} onDeleteOutreach={p.onDeleteOutreach} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} />}
     </div>
   );
 };
@@ -1453,18 +1477,20 @@ interface AltroProps {
   onDeleteOutreach?: (id: string) => void;
   onSaveAccount?: (a: MktAccount) => void;
   onSavePost?: (p: EditorialPost) => void;
+  /** Mostra un solo strumento (senza la barra): usato dalle schede Blog, Date importanti e Recensioni. */
+  only?: AltroTool;
 }
-type AltroTool = 'newsletter' | 'ricorrenza' | 'recensione' | 'foto';
+type AltroTool = 'newsletter' | 'ricorrenza' | 'recensione';
 const ALTRO_TOOLS: { id: AltroTool; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'newsletter', label: 'Newsletter', icon: Mail },
   { id: 'ricorrenza', label: 'Messaggi ricorrenze', icon: Gift },
   { id: 'recensione', label: 'Recensioni', icon: Star },
-  { id: 'foto', label: 'Foto cantieri', icon: Camera },
 ];
 
 const AltroTab: React.FC<AltroProps> = (props) => {
   const { acc, canEdit, contacts, outreach } = props;
-  const [tool, setTool] = React.useState<AltroTool>('newsletter');
+  const [toolSel, setTool] = React.useState<AltroTool>('newsletter');
+  const tool = props.only || toolSel;
   const isSoc = acc.kind === 'societa';
   // Destinatari con consenso, appartenenti alla società (per gli account-società).
   const audience = React.useMemo(
@@ -1479,32 +1505,18 @@ const AltroTab: React.FC<AltroProps> = (props) => {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="pillbar inline-flex flex-wrap items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px] self-start">
+      {!props.only && <div className="pillbar inline-flex flex-wrap items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px] self-start">
         {ALTRO_TOOLS.map(({ id, label, icon: Icon }) => (
           <button key={id} onClick={() => setTool(id)} className={`inline-flex items-center gap-1.5 text-[11.5px] font-bold px-3 py-1.5 rounded-full cursor-pointer border-none ${tool === id ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}>
             <Icon className="w-3.5 h-3.5" /> {label}
           </button>
         ))}
-      </div>
+      </div>}
 
       {tool === 'newsletter' && <NewsletterTool acc={acc} canEdit={canEdit} audience={audience} history={mine} mkId={mkId} onSave={save} recipientsFrom={recipientsFrom} onDelete={props.onDeleteOutreach} />}
       {tool === 'ricorrenza' && <RicorrenzeTool acc={acc} canEdit={canEdit} audience={audience} history={mine} mkId={mkId} onSave={save} recipientsFrom={recipientsFrom} onDelete={props.onDeleteOutreach} />}
       {tool === 'recensione' && <RecensioniTool acc={acc} canEdit={canEdit} audience={audience} history={mine} mkId={mkId} onSave={save} onSaveAccount={props.onSaveAccount} onDelete={props.onDeleteOutreach} />}
-      {tool === 'foto' && <FotoCantieriTool acc={acc} canEdit={canEdit} photos={props.cantierePhotos} onSavePost={props.onSavePost} />}
 
-      {/* Ancora in preparazione */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-        {[
-          { t: 'Archivio idee', d: 'Spunti creativi, reel, headline e trend salvati con tag, riutilizzabili nelle campagne.' },
-          { t: 'Minute riunioni', d: 'Sintesi AI delle riunioni, archiviate per account.' },
-        ].map((x) => (
-          <div key={x.t} className="bg-white border border-dashed border-[#d8d8d4] rounded-[20px] p-4">
-            <b className="text-[13.5px] text-[#6b6b6b]">{x.t}</b>
-            <p className="text-[11.5px] text-[#a8a8a8] mt-1">{x.d}</p>
-            <span className="inline-block mt-2 text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full bg-[#f0f0ee] text-[#767676]">In preparazione</span>
-          </div>
-        ))}
-      </div>
     </div>
   );
 };
@@ -1665,50 +1677,5 @@ const RecensioniTool: React.FC<Omit<ToolProps, 'recipientsFrom'> & { onSaveAccou
 };
 
 // ---- Foto cantieri ----------------------------------------------------------
-const FotoCantieriTool: React.FC<{ acc: MktAccount; canEdit: boolean; photos: MktCantierePhoto[]; onSavePost?: (p: EditorialPost) => void }> = ({ acc, canEdit, photos, onSavePost }) => {
-  const [done, setDone] = React.useState<Record<string, boolean>>({});
-  const mine = photos.filter((ph) => ph.division === acc.id);
-  const useInCalendar = (ph: MktCantierePhoto) => {
-    if (!onSavePost) return;
-    const id = `ed-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
-    onSavePost({
-      id, channel: acc.id, dateISO: todayISO(), status: 'idea',
-      topic: `Cantiere ${ph.cantiereName || ''}`.trim(), caption: ph.caption || '',
-      media: [{ id: `m-${id}`, type: 'image', url: ph.url, name: ph.cantiereName || 'Foto cantiere', source: 'link' }],
-      createdAt: Date.now(),
-    });
-    setDone((d) => ({ ...d, [ph.id]: true }));
-  };
-  if (acc.kind !== 'societa') return (
-    <div className="bg-white border border-[#e2e2e2] rounded-[22px] p-6 text-center text-[12.5px] text-[#6b6b6b]">Le foto cantiere sono disponibili solo per gli account delle società del gruppo (Onirico/Materico/Unico).</div>
-  );
-  return (
-    <div className="bg-white border border-[#e2e2e2] rounded-[22px] p-4 flex flex-col gap-3">
-      <h4 className="text-[14px] font-extrabold text-[#161616] inline-flex items-center gap-2"><Camera className="w-4 h-4" /> Foto cantieri · {acc.name}</h4>
-      {mine.length === 0 ? (
-        <p className="text-[12.5px] text-[#6b6b6b] py-6 text-center">Nessuna foto dai cantieri di {acc.name}. Le foto caricate nel modulo Cantiere compaiono qui.</p>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-          {mine.sort((a, b) => (b.takenAt || 0) - (a.takenAt || 0)).slice(0, 60).map((ph) => (
-            <div key={ph.id} className="rounded-2xl overflow-hidden border border-[#eee] bg-[#fafafa] flex flex-col">
-              <div className="aspect-square bg-[#f0f0ee] overflow-hidden">
-                <img src={safeUrl(ph.url) || ''} alt={ph.cantiereName || 'Foto cantiere'} className="w-full h-full object-cover" loading="lazy" />
-              </div>
-              <div className="p-2 flex flex-col gap-1.5">
-                <span className="text-[11.5px] font-bold text-[#161616] truncate">{ph.cantiereName}</span>
-                <span className="text-[10.5px] text-[#767676]">{ph.takenAt ? new Date(ph.takenAt).toLocaleDateString('it-IT') : ''}</span>
-                {canEdit && onSavePost && (
-                  <button onClick={() => useInCalendar(ph)} disabled={done[ph.id]} className="text-[11.5px] font-bold px-2 py-1 rounded-lg bg-[#161616] text-white cursor-pointer border-none disabled:opacity-40 inline-flex items-center justify-center gap-1">
-                    {done[ph.id] ? <><CheckCircle2 className="w-3 h-3" /> Aggiunta</> : <><Plus className="w-3 h-3" /> Nel calendario</>}
-                  </button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  );
-};
 
 export default MarketingHub;

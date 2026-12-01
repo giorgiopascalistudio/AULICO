@@ -661,6 +661,12 @@ reporting/redditività, integrazioni esterne
   grassetto, corsivo, allineamento, dimensione, colore, sfondo, posizione (trascina o frecce); stili in
   cfg.styles['<slideId>:<el>'] (MktPresStyle), applicati anche a PowerPoint. Componente El fuori dalla pagina
   (ElCtx) per non rimontare durante il trascinamento.
+  Report v4: foto sostituibili (clic sull'immagine → ImagePicker con Archivio/Dai post/link; cfg.imgs
+  '<slideId>:<el>:<i>' → url, null = tolta) e **Annulla/Ripeti** (storico in memoria, modifiche ravvicinate
+  raggruppate in 700 ms, Ctrl+Z / Ctrl+Y). **Workspace account a gruppi** (WS_GROUPS): Panoramica (Scheda cliente,
+  Chat) → Produzione (Calendario, Workflow, Campagne, Date importanti + messaggi ricorrenze, Archivio, Blog e
+  newsletter, Eventi e gadget, Recensioni) → Analisi (KPI, Spese) → Report. Tolti la scheda "Altro" e lo strumento
+  Foto cantieri (le foto restano in Archivio → Dai cantieri); AltroTab ora ha la prop `only`.
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
   Marketing; nelle società operative resta `mkt-calendario` ma in **sola lettura** (consultazione).
   ⚠️ **Centro Marketing (§22-septies)** — la sezione Marketing di Strategico è stata RISTRUTTURATA

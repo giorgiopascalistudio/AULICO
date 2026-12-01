@@ -1529,6 +1529,8 @@ export interface MktPresConfig {
   format?: { size: 'A4' | 'A3'; orient: 'orizzontale' | 'verticale' };
   /** Stile per elemento: chiave `<slideId>:<elemento>` (title, subtitle, kicker, stats, b<n>, note…). */
   styles?: Record<string, MktPresStyle>;
+  /** Immagini sostituite a mano: chiave `<slideId>:<elemento>:<indice>` → url (null = tolta). */
+  imgs?: Record<string, string | null>;
 }
 /** Stile di un elemento del Report: colore, sfondo, grassetto, corsivo, dimensione (×), allineamento,
  *  spostamento in millesimi della larghezza pagina. */

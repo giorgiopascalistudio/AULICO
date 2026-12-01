@@ -17,7 +17,7 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, Printer, Download, Sparkles, Loader2, Presentation, Eye, EyeOff, ChevronUp, ChevronDown, Plus, Trash2,
-  RotateCcw, CheckCircle2, Maximize2, Minimize2, ChevronLeft, ChevronRight, AlignLeft, AlignCenter, AlignRight,
+  RotateCcw, CheckCircle2, Maximize2, Minimize2, ChevronLeft, ChevronRight, AlignLeft, AlignCenter, AlignRight, Undo2, Redo2, ImagePlus,
 } from 'lucide-react';
 import type { MktAccount, EditorialPost, MktKpiEntry, MktExpense, MktKpiPlatform, MktMonthlyReport, MktAsset, SocMktItem, MktPresConfig, MktPresCustomSlide, MktPresStyle } from '../types';
 import { COMPANY_DOC } from '../companyInfo';
@@ -44,7 +44,7 @@ type Block =
   | { t: 'stats'; items: Stat[] }
   | { t: 'chart'; labels: string[]; series: { label: string; color: string; vals: (number | null)[]; mode: 'barre' | 'linea'; faded?: boolean; ref?: number | null }[] }
   | { t: 'table'; head: string[]; rows: string[][] }
-  | { t: 'images'; items: { src: string; caption: string }[] }
+  | { t: 'images'; items: { src: string; caption: string; pk?: string }[] }
   | { t: 'bullets'; items: string[] }
   | { t: 'text'; text: string };
 interface Slide { id: string; kind: 'cover' | 'content' | 'end'; title: string; subtitle?: string; blocks: Block[]; custom?: boolean; note?: string; image?: string; insight?: string; section?: number }
@@ -78,6 +78,44 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
   const [exporting, setExporting] = React.useState(false);
   const [saveState, setSaveState] = React.useState<'idle' | 'saving' | 'saved'>('idle');
   const [addOpen, setAddOpen] = React.useState(false);
+
+  // ---------------- annulla / ripeti (le modifiche ravvicinate contano come una sola)
+  const hist = React.useRef<{ past: MktPresConfig[]; future: MktPresConfig[] }>({ past: [], future: [] });
+  const lastCfg = React.useRef(cfg);
+  const skipHist = React.useRef(true);
+  const groupT = React.useRef<number | undefined>(undefined);
+  const [, setHistTick] = React.useState(0);
+  React.useEffect(() => {
+    if (skipHist.current) { skipHist.current = false; lastCfg.current = cfg; setHistTick((t) => t + 1); return; }
+    if (groupT.current === undefined) {
+      hist.current.past.push(lastCfg.current);
+      if (hist.current.past.length > 100) hist.current.past.shift();
+      hist.current.future = [];
+    }
+    window.clearTimeout(groupT.current);
+    groupT.current = window.setTimeout(() => { groupT.current = undefined; }, 700);
+    lastCfg.current = cfg;
+    setHistTick((t) => t + 1);
+  }, [cfg]);
+  const undo = () => { const prev = hist.current.past.pop(); if (!prev) return; hist.current.future.push(cfg); skipHist.current = true; window.clearTimeout(groupT.current); groupT.current = undefined; setCfg(prev); };
+  const redo = () => { const nx = hist.current.future.pop(); if (!nx) return; hist.current.past.push(cfg); skipHist.current = true; window.clearTimeout(groupT.current); groupT.current = undefined; setCfg(nx); };
+  const undoRef = React.useRef(undo); undoRef.current = undo;
+  const redoRef = React.useRef(redo); redoRef.current = redo;
+  React.useEffect(() => {
+    const k = (e: KeyboardEvent) => {
+      const tg = e.target as HTMLElement | null;
+      if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === 'z' && !e.shiftKey) { e.preventDefault(); undoRef.current(); }
+      else if (key === 'y' || (key === 'z' && e.shiftKey)) { e.preventDefault(); redoRef.current(); }
+    };
+    window.addEventListener('keydown', k);
+    return () => window.removeEventListener('keydown', k);
+  }, []);
+  // ---------------- immagini scelte a mano
+  const [picker, setPicker] = React.useState<string | null>(null);
+  const imgOv = (key: string, auto?: string) => { const o = (cfg.imgs || {})[key]; return o === undefined ? auto : o || undefined; };
 
   // salvataggio automatico della configurazione
   const first = React.useRef(true);
@@ -297,7 +335,10 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
       title: e.title ?? s.title,
       subtitle: e.subtitle ?? s.subtitle,
       note: e.note || undefined,
-      blocks: conclText != null ? [{ t: 'text', text: conclText } as Block] : s.blocks,
+      image: imgOv(`${s.id}:image:0`, s.image),
+      blocks: conclText != null ? [{ t: 'text', text: conclText } as Block] : s.blocks.map((b, bi) => (b.t === 'images'
+        ? { ...b, items: b.items.map((it, ii) => { const pk = `${s.id}:b${bi}:${ii}`; return { ...it, pk, src: imgOv(pk, it.src) || '' }; }).filter((it) => it.src) }
+        : b)),
     };
   });
   const order = cfg.order || [];
@@ -555,6 +596,12 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
               <input type="date" value={cTo} onChange={(e) => e.target.value && setCTo(e.target.value)} className="px-2 py-1.5 rounded-lg border border-[#e2e2e2] text-[12px] font-semibold outline-none" />
             </span>
           )}
+          {canEdit && (
+            <span className="inline-flex items-center gap-1">
+              <button onClick={undo} disabled={!hist.current.past.length} title="Annulla (Ctrl+Z)" className="w-9 h-9 rounded-xl border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer disabled:opacity-30"><Undo2 className="w-4 h-4" /></button>
+              <button onClick={redo} disabled={!hist.current.future.length} title="Ripeti (Ctrl+Y)" className="w-9 h-9 rounded-xl border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer disabled:opacity-30"><Redo2 className="w-4 h-4" /></button>
+            </span>
+          )}
           <select value={fmt.size} onChange={(e) => patch({ format: { ...fmt, size: e.target.value as 'A4' | 'A3' } })} className="px-2 py-1.5 rounded-lg border border-[#e2e2e2] text-[12px] font-bold outline-none bg-white cursor-pointer" title="Formato pagina">
             <option value="A4">A4</option><option value="A3">A3</option>
           </select>
@@ -613,7 +660,7 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
                 <SlideView
                   s={s} n={i + 1} total={finalSlides.length} footer={`${acc.name} · ${periodLabel}`}
                   portrait={portrait} styles={styles} selEl={selEl} editable={canEdit}
-                  onSelEl={(k) => { setSelId(s.id); setSelEl(k); }} onElDown={onElDown}
+                  onSelEl={(k) => { setSelId(s.id); setSelEl(k); }} onElDown={onElDown} onPick={canEdit ? setPicker : undefined}
                 />
               </div>
             ))}
@@ -732,7 +779,75 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
       </div>
     </div>
   );
-  return full ? createPortal(body, document.body) : body;
+  const pickerEl = picker && (
+    <ImagePicker
+      onClose={() => setPicker(null)}
+      archive={assets.filter((a) => a.accountId === acc.id && a.kind === 'immagine').map((a) => ({ src: imgOk(a.data || a.url), name: a.name }))}
+      fromPosts={posts.flatMap((p) => (p.media || []).filter((m) => m.type === 'image' && imgOk(m.url)).map((m) => ({ src: imgOk(m.url), name: p.topic || p.dateISO })))}
+      current={imgOv(picker, undefined)}
+      onPick={(u) => { setCfg((c) => ({ ...c, imgs: { ...(c.imgs || {}), [picker]: u } })); setPicker(null); }}
+      onReset={() => { setCfg((c) => { const m = { ...(c.imgs || {}) }; delete m[picker]; return { ...c, imgs: m }; }); setPicker(null); }}
+    />
+  );
+  const out = <>{body}{pickerEl}</>;
+  return full ? createPortal(out, document.body) : out;
+};
+
+/** Immagine della pagina: clic = sceglila dall'Archivio (in modifica). */
+const PickImg: React.FC<{ pk?: string; src?: string; className?: string }> = ({ pk, src, className = '' }) => {
+  const c = React.useContext(ElCtx);
+  const can = !!(c?.editable && c.onPick && pk);
+  return (
+    <div className={`relative group ${className} bg-[#ededeb]`} onClick={can ? (e) => { e.stopPropagation(); c!.onPick!(pk!); } : undefined} style={{ cursor: can ? 'pointer' : undefined }}>
+      {src ? <img src={src} alt="" className="w-full h-full object-cover" /> : can ? <span className="absolute inset-0 flex items-center justify-center text-[#8a8a8a] no-print"><ImagePlus className="w-[12%] h-[12%]" /></span> : null}
+      {can && <span className="no-print absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center opacity-0 group-hover:opacity-100"><span className="bg-white text-[#161616] font-bold rounded-full px-3 py-1.5 text-[12px] inline-flex items-center gap-1"><ImagePlus className="w-3.5 h-3.5" /> Cambia foto</span></span>}
+    </div>
+  );
+};
+
+/** Pannellino dell'Archivio per sostituire una foto del report. */
+const ImagePicker: React.FC<{
+  archive: { src: string; name: string }[]; fromPosts: { src: string; name: string }[]; current?: string;
+  onPick: (u: string | null) => void; onReset: () => void; onClose: () => void;
+}> = ({ archive, fromPosts, current, onPick, onReset, onClose }) => {
+  const [tab, setTab] = React.useState<'archivio' | 'post'>(archive.length ? 'archivio' : 'post');
+  const [link, setLink] = React.useState('');
+  const list = (tab === 'archivio' ? archive : fromPosts).filter((x, i, arr) => x.src && arr.findIndex((y) => y.src === x.src) === i);
+  return createPortal(
+    <div className="fixed inset-0 z-[260] bg-black/40 backdrop-blur-sm flex items-center justify-center p-4" onClick={onClose}>
+      <div className="bg-white rounded-[22px] w-full max-w-2xl max-h-[85vh] flex flex-col shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center justify-between px-5 py-3 border-b border-[#eee]">
+          <b className="text-[15px]">Scegli un'immagine</b>
+          <button onClick={onClose} className="w-8 h-8 rounded-lg hover:bg-gray-100 flex items-center justify-center text-gray-500 cursor-pointer bg-transparent border-none"><X className="w-4 h-4" /></button>
+        </div>
+        <div className="px-5 pt-3 flex items-center gap-2 flex-wrap">
+          <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px]">
+            {([['archivio', `Archivio · ${archive.length}`], ['post', `Dai post · ${fromPosts.length}`]] as const).map(([id, l]) => (
+              <button key={id} onClick={() => setTab(id)} className={`text-[12px] font-bold px-3 py-1.5 rounded-full cursor-pointer border-none ${tab === id ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent'}`}>{l}</button>
+            ))}
+          </div>
+        </div>
+        <div className="flex-1 overflow-y-auto p-5">
+          {list.length === 0 ? <p className="text-[13px] text-[#767676] text-center py-8">Nessuna immagine qui: caricale nella scheda Archivio del cliente, oppure incolla un link sotto.</p> : (
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+              {list.map((x) => (
+                <button key={x.src} onClick={() => onPick(x.src)} title={x.name} className={`aspect-square rounded-lg overflow-hidden p-0 cursor-pointer border-2 ${current === x.src ? 'border-[#161616]' : 'border-transparent hover:border-[#c0c0c0]'}`}>
+                  <img src={x.src} alt="" className="w-full h-full object-cover" />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="px-5 py-3 border-t border-[#eee] flex items-center gap-2 flex-wrap">
+          <input value={link} onChange={(e) => setLink(e.target.value)} placeholder="…oppure incolla il link di un'immagine" className="flex-1 min-w-[200px] px-3 py-2 rounded-lg border border-[#e2e2e2] text-[12.5px] outline-none focus:border-[#161616]" />
+          <button onClick={() => { const u = imgOk(link.trim()); if (u) onPick(u); }} className="px-3 py-2 rounded-lg bg-[#161616] text-white text-[12px] font-bold cursor-pointer border-none">Usa link</button>
+          <button onClick={() => onPick(null)} className="px-3 py-2 rounded-lg bg-white border border-[#e2e2e2] text-[12px] font-bold cursor-pointer">Togli immagine</button>
+          <button onClick={onReset} className="px-3 py-2 rounded-lg bg-white border border-[#e2e2e2] text-[12px] font-bold cursor-pointer inline-flex items-center gap-1"><RotateCcw className="w-3.5 h-3.5" /> Automatica</button>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
 };
 
 // ------------------------------------------------------------------ resa pagine
@@ -788,16 +903,16 @@ const STRAT = COMPANY_DOC.strategico || ({} as any);
 const SlideView: React.FC<{
   s: Slide; n: number; total: number; footer: string; portrait: boolean;
   styles: Record<string, MktPresStyle>; selEl: string | null; editable: boolean;
-  onSelEl: (key: string) => void; onElDown: (e: React.PointerEvent, key: string) => void;
-}> = ({ s, n, total, footer, portrait, styles, selEl, editable, onSelEl, onElDown }) => {
+  onSelEl: (key: string) => void; onElDown: (e: React.PointerEvent, key: string) => void; onPick?: (key: string) => void;
+}> = ({ s, n, total, footer, portrait, styles, selEl, editable, onSelEl, onElDown, onPick }) => {
   const k = portrait ? 1.414 : 1;                       // stesse misure "di carta" in verticale
   const u = (x: number) => `${(x * k).toFixed(3)}cqw`;
-  const ctx = { sid: s.id, styles, selEl, editable, onSelEl, onElDown, k };
+  const ctx = { sid: s.id, styles, selEl, editable, onSelEl, onElDown, k, onPick };
   return <ElCtx.Provider value={ctx}><SlideBody s={s} n={n} total={total} footer={footer} portrait={portrait} styles={styles} u={u} /></ElCtx.Provider>;
 };
 
 /** Contesto dell'elemento modificabile (definito fuori dalla pagina: niente rimontaggi durante il trascinamento). */
-const ElCtx = React.createContext<{ sid: string; styles: Record<string, MktPresStyle>; selEl: string | null; editable: boolean; onSelEl: (k: string) => void; onElDown: (e: React.PointerEvent, k: string) => void; k: number } | null>(null);
+const ElCtx = React.createContext<{ sid: string; styles: Record<string, MktPresStyle>; selEl: string | null; editable: boolean; onSelEl: (k: string) => void; onElDown: (e: React.PointerEvent, k: string) => void; k: number; onPick?: (key: string) => void } | null>(null);
 /** Elemento modificabile: clic = seleziona, trascina = sposta; stile salvato per pagina:elemento. */
 const El: React.FC<{ id: string; base: number; className?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ id, base, className = '', style, children }) => {
   const c = React.useContext(ElCtx);
@@ -827,14 +942,14 @@ const SlideBody: React.FC<{ s: Slide; n: number; total: number; footer: string; 
     return (
       <div className="mkt-slide w-full bg-white overflow-hidden shadow-sm" style={{ aspectRatio: portrait ? '0.7071' : '1.4142', containerType: 'inline-size' }}>
         <div className={`w-full h-full flex ${portrait ? 'flex-col' : 'flex-row'}`}>
-          {portrait && <div className="w-full bg-[#ededeb]" style={{ height: '45%' }}>{img && <El id="image" base={1} className="w-full h-full"><img src={img} alt="" className="w-full h-full object-cover" /></El>}</div>}
+          {portrait && <div className="w-full bg-[#ededeb]" style={{ height: '45%' }}><PickImg pk={`${s.id}:image:0`} src={img} className="w-full h-full" /></div>}
           <div className="bg-[#161616] text-white flex flex-col justify-center relative" style={{ width: portrait ? '100%' : '58%', height: portrait ? '55%' : '100%', padding: u(5.4) }}>
             <El id="kicker" base={0.9} className="font-bold uppercase text-[#a3a3a3]" style={{ letterSpacing: '0.25em' }}>Report marketing</El>
             <El id="title" base={4.2} className="font-black leading-[1.05] tracking-tight" style={{ marginTop: '0.25em' }}>{s.title}</El>
             {s.subtitle && <El id="subtitle" base={1.5} className="text-[#d4d4d4]" style={{ marginTop: '0.6em' }}>{s.subtitle}</El>}
             <div className="absolute" style={{ left: u(5.4), bottom: u(4) }}><El id="prep" base={0.85} className="text-[#8a8a8a]">Preparato da Strategico · {new Date().toLocaleDateString('it-IT')}</El></div>
           </div>
-          {!portrait && <div className="bg-[#ededeb]" style={{ width: '42%', height: '100%' }}>{img && <El id="image" base={1} className="w-full h-full"><img src={img} alt="" className="w-full h-full object-cover" /></El>}</div>}
+          {!portrait && <div className="bg-[#ededeb]" style={{ width: '42%', height: '100%' }}><PickImg pk={`${s.id}:image:0`} src={img} className="w-full h-full" /></div>}
         </div>
       </div>
     );
@@ -892,8 +1007,8 @@ const SlideBody: React.FC<{ s: Slide; n: number; total: number; footer: string; 
               )}
               {b.t === 'images' && (
                 b.items.length === 1
-                  ? <img src={b.items[0].src} alt="" className="w-full h-full object-cover bg-[#f0f0f0]" />
-                  : <div className="grid" style={{ gridTemplateColumns: `repeat(${portrait ? 2 : 4}, minmax(0, 1fr))`, gap: '0.6em' }}>{b.items.map((im, i) => <div key={i} className="min-w-0"><img src={im.src} alt="" className="w-full aspect-[4/3] object-cover bg-[#f0f0f0]" /><p className="text-[#6b6b6b] truncate" style={{ fontSize: '0.7em', marginTop: '0.3em' }}>{im.caption}</p></div>)}</div>
+                  ? <PickImg pk={b.items[0].pk} src={b.items[0].src} className="w-full h-full" />
+                  : <div className="grid" style={{ gridTemplateColumns: `repeat(${portrait ? 2 : 4}, minmax(0, 1fr))`, gap: '0.6em' }}>{b.items.map((im, i) => <div key={i} className="min-w-0"><PickImg pk={im.pk} src={im.src} className="w-full aspect-[4/3]" /><p className="text-[#6b6b6b] truncate" style={{ fontSize: '0.7em', marginTop: '0.3em' }}>{im.caption}</p></div>)}</div>
               )}
               {b.t === 'bullets' && <ul className="flex flex-col list-none p-0 m-0" style={{ gap: '0.6em' }}>{b.items.map((t, i) => <li key={i} className="leading-snug flex text-[#262626]" style={{ gap: '0.6em', color: st.color }}><span className="shrink-0" style={{ width: '0.4em', height: '0.4em', marginTop: '0.45em', background: st.color || '#161616' }} />{t}</li>)}</ul>}
               {b.t === 'text' && (b.text ? <p className="whitespace-pre-wrap leading-relaxed text-[#262626]" style={{ color: st.color }}>{b.text}</p> : <p className="text-[#a0a0a0] italic no-print" style={{ fontSize: '0.8em' }}>Testo da scrivere: usa il pannello a destra (anche con l'AI).</p>)}
