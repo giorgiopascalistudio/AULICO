@@ -702,6 +702,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       )}
                     </div>
                   </div>
+                  {(a as any).readOnly ? (
+                    <span className="text-[11px] font-bold text-[#8f8f8f] shrink-0">dal calendario editoriale</span>
+                  ) : (
                   <div className="flex items-center gap-1.5 shrink-0">
                     {canRespond && (
                       <>
@@ -722,6 +725,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       <X className="w-3.5 h-3.5" />
                     </button>
                   </div>
+                  )}
                 </div>
               );
             })}

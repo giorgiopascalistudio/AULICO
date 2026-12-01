@@ -7440,7 +7440,7 @@ export default function App() {
         if (activeSection === 'marketing' && activeSocieta === 'strategico') {
           // Pubblicazioni del calendario editoriale come voci di SOLA LETTURA (niente testi né foto: quelli stanno nel calendario).
           const accName = (ch: string) => mktAccounts[ch]?.name || (SOCIETA_LABEL as any)[ch] || Object.values(mktAccounts).find((x) => x.name === ch)?.name || ch;
-          const pubAppts = Object.values(editorialPosts).filter((p) => p && p.dateISO).map((p) => ({ id: 'pub-' + p.id, title: (p.status === 'pubblicato' ? 'Pubblicato' : 'Pubblicazione') + ' · ' + accName(p.channel) + (p.platform ? ' · ' + p.platform : ''), date: p.dateISO, time: p.time || null, endTime: null, societa: 'strategico', sezione: 'marketing', status: 'confermato', participants: {}, participantNames: {}, ownerUid: '', createdAt: 0 } as any as Appointment));
+          const pubAppts = Object.values(editorialPosts).filter((p) => p && p.dateISO).map((p) => ({ id: 'pub-' + p.id, title: (p.status === 'pubblicato' ? 'Pubblicato' : 'Pubblicazione') + ' · ' + accName(p.channel) + (p.platform ? ' · ' + p.platform : ''), date: p.dateISO, time: p.time || null, endTime: null, societa: 'strategico', sezione: 'marketing', status: 'confermato', participants: {}, participantNames: {}, ownerUid: '', createdAt: 0, readOnly: true } as any as Appointment));
           const socAcc: MktAccount[] = (['strategico', 'studio', 'materico', 'unico', 'fantastico'] as const).map((s) => ({
             id: s, kind: 'societa' as const, name: (SOCIETA_LABEL as any)[s] || s, active: true, liberatoria: true, createdAt: 0,
             ...(mktAccounts[s] ? { ...mktAccounts[s], id: s, kind: 'societa' as const, name: (SOCIETA_LABEL as any)[s] || s } : {}),
