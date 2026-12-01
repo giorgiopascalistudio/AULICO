@@ -18,14 +18,17 @@ import {
   BarChart3, Wallet, FileText, Gift, Newspaper, LayoutGrid, AlertTriangle,
   Printer, CheckCircle2, Ban, ExternalLink, UserPlus, Sparkles,
   Mail, MessageCircle, Star, Image as ImageIcon, Send, Copy, Loader2, Camera,
+  CalendarHeart, FolderOpen,
 } from 'lucide-react';
 import type {
   MktAccount, MktKpiEntry, MktKpiPlatform, MktExpense, MktMonthlyReport,
   EditorialPost, EditorialPhase, SocMktItem, Quote, TrashItem,
   MktContact, MktCantierePhoto, MktOutreach, MktOutreachKind, MktOutreachRecipient,
-  ClientRecord, Project, PriceItem, QuoteClientChoice,
+  ClientRecord, Project, PriceItem, QuoteClientChoice, MktAsset,
 } from '../types';
 import MktPreventivi from './MktPreventivi';
+import { CampagneTab, DateTab, upcomingDates, daysUntil } from './MktCampagneDate';
+import ArchivioTab from './MktArchivio';
 import HubCestino from './HubCestino';
 import { PeriodSelect } from './PeriodSelect';
 import { eur, safeUrl } from '../utils';
@@ -150,18 +153,25 @@ interface Props {
   onShareQuote?: (q: Quote) => void;
   onSaveClient?: (c: ClientRecord) => void;
   onSavePriceList?: (arr: PriceItem[]) => void;
+  // Archivio contenuti (nodo mktAssets)
+  assets?: MktAsset[];
+  onSaveAsset?: (a: MktAsset) => void;
+  onDeleteAsset?: (id: string) => void;
   // Cestino e archivio dell'area
   trash?: TrashItem[];
   onRestoreTrash?: (t: TrashItem) => void;
   onTrashDeleteForever?: (t: TrashItem) => void;
 }
 
-type WsTab = 'panoramica' | 'calendario' | 'workflow' | 'kpi' | 'spese' | 'report' | 'eventi' | 'blog' | 'altro';
+type WsTab = 'panoramica' | 'calendario' | 'workflow' | 'kpi' | 'campagne' | 'date' | 'archivio' | 'spese' | 'report' | 'eventi' | 'blog' | 'altro';
 const WS_TABS: { id: WsTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: 'panoramica', label: 'Panoramica', icon: LayoutGrid },
   { id: 'calendario', label: 'Calendario', icon: CalendarIcon },
   { id: 'workflow', label: 'Workflow', icon: ListChecks },
   { id: 'kpi', label: 'KPI', icon: BarChart3 },
+  { id: 'campagne', label: 'Campagne', icon: Megaphone },
+  { id: 'date', label: 'Date importanti', icon: CalendarHeart },
+  { id: 'archivio', label: 'Archivio', icon: FolderOpen },
   { id: 'spese', label: 'Spese', icon: Wallet },
   { id: 'report', label: 'Report', icon: FileText },
   { id: 'eventi', label: 'Eventi e gadget', icon: Gift },
@@ -277,6 +287,10 @@ const Centro: React.FC<Props & { onOpen: (id: string, tab?: WsTab) => void; onOp
     if (h.state === 'critico') alerts.push({ text: `${a.name}: nessun contenuto recente e nessuna pubblicazione programmata.`, accId: a.id });
     else if (!h.nextPub) alerts.push({ text: `${a.name}: nessuna pubblicazione programmata.`, accId: a.id });
     if (a.kind === 'cliente' && !a.liberatoria) alerts.push({ text: `${a.name}: manca la LIBERATORIA — non pubblicare nulla.`, accId: a.id });
+    upcomingDates(a, 60).filter((r) => daysUntil(r.next) <= (r.d.remindDays ?? 14)).forEach((r) => {
+      const dd = daysUntil(r.next);
+      alerts.push({ text: `${a.name}: ${r.d.title} ${dd === 0 ? 'oggi' : dd === 1 ? 'domani' : `tra ${dd} giorni`} — prepara i contenuti.`, accId: a.id });
+    });
   });
   pendingApproval.slice(0, 3).forEach((p) => {
     const acc = accounts.find((a) => a.id === p.channel || a.name === p.channel);
@@ -536,8 +550,23 @@ const Workspace: React.FC<Props & { account: MktAccount; tab: WsTab; onTab: (t: 
           initialChannel={acc.id}
           lockChannel
           importProjects={p.importProjects || []}
+          marks={upcomingDates(acc).map((r) => ({ dateISO: r.next, label: r.d.title }))}
           onSave={p.onSavePost}
           onDelete={p.onDeletePost}
+        />
+      )}
+      {tab === 'campagne' && <CampagneTab acc={acc} canEdit={canEdit} onSaveAccount={p.onSaveAccount} onSaveExpense={p.onSaveExpense} />}
+      {tab === 'date' && <DateTab acc={acc} canEdit={canEdit} onSaveAccount={p.onSaveAccount} onSavePost={p.onSavePost} />}
+      {tab === 'archivio' && (
+        <ArchivioTab
+          acc={acc}
+          canEdit={canEdit}
+          assets={p.assets || []}
+          posts={accPosts}
+          cantierePhotos={(p.cantierePhotos || []).filter((ph) => ph.division === acc.id)}
+          onSaveAsset={p.onSaveAsset}
+          onDeleteAsset={p.onDeleteAsset}
+          onSavePost={p.onSavePost}
         />
       )}
       {tab === 'workflow' && <WorkflowTab posts={accPosts} canEdit={canEdit} onSave={p.onSavePost} />}

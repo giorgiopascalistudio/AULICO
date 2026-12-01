@@ -314,7 +314,7 @@ export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; ar
   const hidden = items.filter((i) => !mine(i));
   const showValue = !area;
   const [rows, setRows] = useState<PriceItem[]>(visible.map((i) => ({ ...i })));
-  const add = () => setRows((r) => [...r, { id: `pi-${Date.now()}-${Math.floor(Math.random() * 900)}`, label: '', macro: 'progettazione', unit: '', unitPrice: 0, division: scoped ? (company as PriceItem['division']) : null, area: area || null, valuePct: null, createdAt: Date.now() }]);
+  const add = () => setRows((r) => [...r, { id: `pi-${Date.now()}-${Math.floor(Math.random() * 900)}`, label: '', macro: area ? 'consulenza' : 'progettazione', unit: '', unitPrice: 0, division: scoped ? (company as PriceItem['division']) : null, area: area || null, valuePct: null, createdAt: Date.now() }]);
   const upd = (id: string, patch: Partial<PriceItem>) => setRows((r) => r.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const del = (id: string) => setRows((r) => r.filter((x) => x.id !== id));
   const numv = (v: any) => Number(String(v).replace(',', '.')) || 0;
@@ -389,7 +389,7 @@ export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; ar
             <div className="min-w-[560px] flex flex-col gap-2">
               <div className="flex items-center gap-2 text-[10.5px] font-extrabold uppercase tracking-wider text-[#767676] px-1">
                 <span className="flex-1">Descrizione</span>
-                <span className="w-[130px] shrink-0">Macro</span>
+                {!area && <span className="w-[130px] shrink-0">Macro</span>}
                 {!scoped && <span className="w-[110px] shrink-0">Società</span>}
                 <span className="w-[60px] shrink-0 text-center">U.M.</span>
                 <span className="w-[84px] shrink-0 text-right">€/u</span>
@@ -399,9 +399,9 @@ export const PriceListModal: React.FC<{ items: PriceItem[]; company?: string; ar
               {rows.map((it) => (
                 <div key={it.id} className="flex items-center gap-2">
                   <input value={it.label} onChange={(e) => upd(it.id, { label: e.target.value })} placeholder="Descrizione voce" className="qi flex-1 min-w-[140px]" />
-                  <select value={it.macro} onChange={(e) => upd(it.id, { macro: e.target.value as QuoteMacro })} className="qi w-[130px] shrink-0">
+                  {!area && <select value={it.macro} onChange={(e) => upd(it.id, { macro: e.target.value as QuoteMacro })} className="qi w-[130px] shrink-0">
                     {(Object.keys(MACRO_LABEL) as QuoteMacro[]).map((m) => <option key={m} value={m}>{MACRO_LABEL[m]}</option>)}
-                  </select>
+                  </select>}
                   {!scoped && (
                     <select value={it.division || ''} onChange={(e) => upd(it.id, { division: (e.target.value || null) as PriceItem['division'] })} className="qi w-[110px] shrink-0">
                       {PL_SOC.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}

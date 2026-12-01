@@ -6608,6 +6608,9 @@ export default function App() {
                   onShareQuote={handleShareQuote}
                   onSaveClient={handleSaveClient}
                   onSavePriceList={(canEditFinance || canEditCommerce) ? savePriceList : undefined}
+                  assets={Object.values(mktAssets)}
+                  onSaveAsset={handleSaveMktAsset}
+                  onDeleteAsset={handleDeleteMktAsset}
                   trash={Object.values(trash)}
                   onRestoreTrash={handleRestoreTrash}
                   onTrashDeleteForever={handleTrashDeleteForever}

@@ -1319,8 +1319,46 @@ export interface MktAccount {
   reviewUrl?: string | null;       // link "lascia una recensione" (Google/Trustpilot…) usato in Altro→Recensioni
   ga4PropertyId?: string | null;   // ID numerico proprietà Google Analytics 4 (sito) → KPI "Sito web" automatici
   notes?: string | null;
+  /** Campagne pubblicitarie a pagamento dell'account (scheda Campagne). */
+  campaigns?: MktPaidCampaign[];
+  /** Date importanti dell'account (scheda Date importanti). */
+  importantDates?: MktImportantDate[];
   createdAt: number;
   updatedAt?: number;
+}
+/** Campagna pubblicitaria a pagamento (dentro MktAccount.campaigns). */
+export interface MktPaidCampaign {
+  id: string;
+  name: string;
+  platform?: string | null;
+  goal?: string | null;
+  status: 'bozza' | 'attiva' | 'pausa' | 'conclusa';
+  start?: string | null;
+  end?: string | null;
+  budget?: number | null;
+  spent?: number | null;
+  /** Quota dello speso già registrata nelle Spese dell'account (evita doppioni). */
+  spentRegistered?: number | null;
+  impressions?: number | null;
+  clicks?: number | null;
+  leads?: number | null;
+  link?: string | null;
+  notes?: string | null;
+  createdAt: number;
+  updatedAt?: number;
+}
+/** Data importante dell'account (dentro MktAccount.importantDates). */
+export interface MktImportantDate {
+  id: string;
+  title: string;
+  date: string;                       // yyyy-mm-dd (per le ricorrenti conta giorno/mese)
+  recurring: boolean;                 // ogni anno
+  /** Date mobili calcolate ogni anno. */
+  rule?: 'pasqua' | 'mamma' | 'blackfriday' | null;
+  kind: 'festivita' | 'anniversario' | 'evento' | 'promo' | 'altro';
+  remindDays?: number | null;         // giorni di preavviso (default 14)
+  notes?: string | null;
+  createdAt: number;
 }
 
 // ============================================================
@@ -2082,6 +2120,8 @@ export interface MktContract {
 // Strategico — Produzione (Blocco B): asset library, kanban deliverable, proofing.
 // ============================================================
 export type MktAssetKind = 'immagine' | 'video' | 'documento' | 'link';
+/** Cartella dell'archivio contenuti dell'Area Marketing. */
+export type MktAssetFolder = 'foto' | 'video' | 'grafiche' | 'brand' | 'documenti' | 'altro';
 // Asset della libreria media — nodo mktAssets/<id>.
 export interface MktAsset {
   id: string;
@@ -2092,6 +2132,10 @@ export interface MktAsset {
   tags?: string[];
   clientId?: string | null;
   campaignId?: string | null;
+  /** Archivio dell'Area Marketing: account proprietario + cartella + immagine inline ridotta. */
+  accountId?: string | null;
+  folder?: MktAssetFolder | null;
+  data?: string | null;
   note?: string | null;
   by?: string | null;
   createdAt: number;

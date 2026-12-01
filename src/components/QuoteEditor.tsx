@@ -86,7 +86,7 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, client
   };
 
   // -- line ops --
-  const addLine = () => setDraft((d) => ({ ...d, lines: [...(d.lines || []), { id: newId('ln'), macro: 'progettazione', desc: '', qty: 1, unitPrice: 0, amount: 0 }] }));
+  const addLine = () => setDraft((d) => ({ ...d, lines: [...(d.lines || []), { id: newId('ln'), macro: isMkt ? 'consulenza' : 'progettazione', desc: '', qty: 1, unitPrice: 0, amount: 0 }] }));
   // Listino della società del preventivo (voci senza division = condivise).
   // Con priceArea: solo il listino di quella sezione. Senza: listino della società (voci di sezione escluse).
   const myPriceList = priceArea
@@ -194,12 +194,12 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, client
         {/* righe macro-voci */}
         <div className="border border-[#eee] rounded-2xl p-3 bg-[#fafafa]">
           <div className="flex items-center justify-between mb-2">
-            <span className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Voci per macro-categoria (importi imponibili)</span>
+            <span className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">{isMkt ? 'Voci (importi imponibili)' : 'Voci per macro-categoria (importi imponibili)'}</span>
             <div className="flex items-center gap-2">
               {myPriceList.length > 0 && (
                 <select value="" onChange={(e) => { if (e.target.value) addFromPrice(e.target.value); e.target.value = ''; }} className="qi text-[12px] h-8 w-[160px]" title="Aggiungi dal listino della società">
                   <option value="">+ da listino…</option>
-                  {myPriceList.map((it) => <option key={it.id} value={it.id}>{MACRO_LABEL[it.macro]} · {it.label}</option>)}
+                  {myPriceList.map((it) => <option key={it.id} value={it.id}>{isMkt ? it.label : `${MACRO_LABEL[it.macro]} · ${it.label}`}</option>)}
                 </select>
               )}
               <button onClick={addLine} className="inline-flex items-center gap-1 text-[12px] font-bold text-[#161616] cursor-pointer bg-transparent border-none"><Plus className="w-3.5 h-3.5" /> Riga</button>
@@ -210,9 +210,9 @@ export const QuoteEditor: React.FC<QuoteEditorProps> = ({ initial, isNew, client
             {(draft.lines || []).map((l) => (
               <div key={l.id} className="rounded-xl border border-[#e2e2e2] bg-white p-2.5 flex flex-col gap-2">
                 <div className="flex items-center gap-2">
-                  <select value={l.macro} onChange={(e) => updLine(l.id, { macro: e.target.value as QuoteMacro })} className="qi w-[150px] shrink-0">
+                  {!isMkt && <select value={l.macro} onChange={(e) => updLine(l.id, { macro: e.target.value as QuoteMacro })} className="qi w-[150px] shrink-0">
                     {(Object.keys(MACRO_LABEL) as QuoteMacro[]).map((m) => <option key={m} value={m}>{MACRO_LABEL[m]}</option>)}
-                  </select>
+                  </select>}
                   <input value={l.desc} onChange={(e) => updLine(l.id, { desc: e.target.value })} placeholder="Descrizione voce" className="qi flex-1 min-w-0" />
                   <input list="qe-mansioni" value={l.role || ''} onChange={(e) => updLine(l.id, { role: e.target.value || null })} placeholder="Mansione" title="Mansione richiesta: il software proporrà il membro con questa funzione e meno carico" className="qi w-[130px] shrink-0" />
                   <button onClick={() => delLine(l.id)} className="text-rose-600 shrink-0 cursor-pointer bg-transparent border-none"><Trash2 className="w-4 h-4" /></button>

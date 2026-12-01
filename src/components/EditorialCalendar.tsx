@@ -32,6 +32,8 @@ interface Props {
   initialChannel?: string;              // 'Tutti' oppure la key di un canale
   lockChannel?: boolean;                // vista account: canale fisso, selettore nascosto
   importProjects?: EditorialImportProject[];
+  /** Date importanti da segnare nei giorni (es. festività del cliente). */
+  marks?: { dateISO: string; label: string }[];
   onSave?: (p: EditorialPost) => void;
   onDelete?: (id: string) => void;
 }
@@ -131,10 +133,9 @@ const cloneOf = (p: EditorialPost, dateISO = p.dateISO): EditorialPost => ({
   updatedAt: Date.now(),
 });
 
-const isCopyKey = (e: { altKey: boolean; ctrlKey: boolean; metaKey: boolean }) => e.altKey || e.ctrlKey || e.metaKey;
 
 export const EditorialCalendar: React.FC<Props> = ({
-  posts, channels, color = '#b45309', canEdit = false, initialChannel = 'Tutti', lockChannel = false, importProjects = [], onSave, onDelete,
+  posts, channels, color = '#b45309', canEdit = false, initialChannel = 'Tutti', lockChannel = false, importProjects = [], marks = [], onSave, onDelete,
 }) => {
   const [channel, setChannel] = React.useState<string>(initialChannel);
   React.useEffect(() => setChannel(initialChannel), [initialChannel]);
@@ -143,8 +144,9 @@ export const EditorialCalendar: React.FC<Props> = ({
   const [openDay, setOpenDay] = React.useState<string | null>(null); // pannello-giorno: tutti i contenuti del giorno
 
   // ── Trascinamento post (mouse + touch): pointer events, non HTML5 drag (che sul tablet non va).
-  //    Mouse: parte dopo 6px. Touch: pressione lunga 350ms. Alt/Ctrl al rilascio = copia.
-  const [drag, setDrag] = React.useState<{ id: string; x: number; y: number; over: string | null; copy: boolean } | null>(null);
+  //    Mouse: parte dopo 6px. Touch: pressione lunga 350ms. Al rilascio su un altro giorno chiede Sposta/Copia.
+  const [drag, setDrag] = React.useState<{ id: string; x: number; y: number; over: string | null } | null>(null);
+  const [ask, setAsk] = React.useState<{ id: string; day: string; x: number; y: number } | null>(null);
   const pend = React.useRef<{ id: string; x0: number; y0: number; touch: boolean; timer: number | null; active: boolean } | null>(null);
   const suppressClick = React.useRef(false);
   const postsRef = React.useRef(posts);
@@ -164,7 +166,7 @@ export const EditorialCalendar: React.FC<Props> = ({
       pd.timer = window.setTimeout(() => {
         if (pend.current !== pd) return;
         pd.active = true;
-        setDrag({ id: p.id, x: pd.x0, y: pd.y0, over: p.dateISO, copy: false });
+        setDrag({ id: p.id, x: pd.x0, y: pd.y0, over: p.dateISO });
         try { navigator.vibrate?.(15); } catch { /* opzionale */ }
       }, 350);
     }
@@ -179,7 +181,7 @@ export const EditorialCalendar: React.FC<Props> = ({
         if (dist < 6) return;
         pd.active = true;
       }
-      setDrag({ id: pd.id, x: e.clientX, y: e.clientY, over: dayAt(e.clientX, e.clientY), copy: isCopyKey(e) });
+      setDrag({ id: pd.id, x: e.clientX, y: e.clientY, over: dayAt(e.clientX, e.clientY) });
     };
     const end = (e: PointerEvent, drop: boolean) => {
       const pd = pend.current; pend.current = null;
@@ -193,8 +195,7 @@ export const EditorialCalendar: React.FC<Props> = ({
       const over = dayAt(e.clientX, e.clientY);
       const p = postsRef.current.find((x) => x.id === pd.id);
       if (!p || !over) return;
-      if (isCopyKey(e)) onSaveRef.current?.(cloneOf(p, over));
-      else if (over !== p.dateISO) onSaveRef.current?.({ ...p, dateISO: over, updatedAt: Date.now() });
+      if (over !== p.dateISO) setAsk({ id: p.id, day: over, x: e.clientX, y: e.clientY });
     };
     const up = (e: PointerEvent) => end(e, true);
     const cancel = (e: PointerEvent) => end(e, false);
@@ -272,6 +273,19 @@ export const EditorialCalendar: React.FC<Props> = ({
   };
 
   const dragged = drag ? posts.find((p) => p.id === drag.id) : null;
+  const marksByDay = React.useMemo(() => {
+    const m: Record<string, string[]> = {};
+    marks.forEach((k) => { (m[k.dateISO] ||= []).push(k.label); });
+    return m;
+  }, [marks]);
+  const askPost = ask ? posts.find((p) => p.id === ask.id) : null;
+  const doAsk = (mode: 'sposta' | 'copia') => {
+    if (ask && askPost) {
+      if (mode === 'copia') onSave?.(cloneOf(askPost, ask.day));
+      else onSave?.({ ...askPost, dateISO: ask.day, updatedAt: Date.now() });
+    }
+    setAsk(null);
+  };
 
   return (
     <div className="flex flex-col gap-4 text-left">
@@ -283,7 +297,7 @@ export const EditorialCalendar: React.FC<Props> = ({
           </h2>
           <p className="text-[12.5px] text-[#6b6b6b] font-semibold mt-1">
             {canEdit
-              ? 'Trascina un post per spostarlo (Alt/Ctrl per copiarlo · su tablet tieni premuto) · trascina immagini su un giorno per creare un post.'
+              ? 'Trascina un post su un altro giorno per spostarlo o copiarlo (su tablet tieni premuto) · trascina immagini su un giorno per creare un post.'
               : 'Sola consultazione · click sul giorno per il dettaglio.'}
           </p>
         </div>
@@ -342,6 +356,9 @@ export const EditorialCalendar: React.FC<Props> = ({
                   <span className={`text-[12px] font-bold w-5 h-5 flex items-center justify-center rounded-full ${isToday ? 'bg-[#161616] text-white' : inMonth ? 'text-[#555]' : 'text-[#c0c0c0]'}`}>{d.getDate()}</span>
                   {dayPosts.length > 0 && <span className="text-[10.5px] font-bold text-[#8f8f8f]">{dayPosts.length}</span>}
                 </div>
+                {(marksByDay[dISO] || []).map((lb) => (
+                  <span key={lb} title={lb} className="text-[10px] font-bold text-amber-800 bg-amber-50 rounded px-1 truncate">★ {lb}</span>
+                ))}
                 <div className="flex flex-col gap-1">
                   {dayPosts.slice(0, 3).map((p) => (
                     <PostChip
@@ -374,7 +391,25 @@ export const EditorialCalendar: React.FC<Props> = ({
       {/* Fantasma del post trascinato */}
       {drag && dragged && (
         <div className="fixed z-[250] pointer-events-none -translate-x-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-lg bg-[#161616] text-white text-[11.5px] font-bold shadow-xl max-w-[180px] truncate" style={{ left: drag.x, top: drag.y }}>
-          {drag.copy ? '+ Copia: ' : ''}{dragged.topic || dragged.caption || 'Contenuto'}
+          {dragged.topic || dragged.caption || 'Contenuto'}
+        </div>
+      )}
+
+      {/* Rilascio su un altro giorno: sposta o copia? */}
+      {ask && askPost && (
+        <div className="fixed inset-0 z-[240]" onClick={() => setAsk(null)}>
+          <div
+            className="fixed bg-white rounded-[16px] border border-[#e2e2e2] shadow-2xl p-2 flex flex-col gap-1 w-[220px]"
+            style={{ left: Math.min(ask.x, window.innerWidth - 232), top: Math.min(ask.y, window.innerHeight - 150) }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <p className="text-[11.5px] font-bold text-[#767676] px-2 pt-1 truncate">
+              {new Date(`${ask.day}T12:00:00`).toLocaleDateString('it-IT', { weekday: 'short', day: 'numeric', month: 'short' })} · {askPost.topic || askPost.caption || 'Contenuto'}
+            </p>
+            <button onClick={() => doAsk('sposta')} className="text-left px-3 py-2 rounded-lg bg-[#161616] hover:bg-black text-white text-[12.5px] font-bold cursor-pointer border-none inline-flex items-center gap-2"><ArrowRight className="w-4 h-4" /> Sposta qui</button>
+            <button onClick={() => doAsk('copia')} className="text-left px-3 py-2 rounded-lg bg-white hover:bg-[#f5f5f3] text-[#161616] text-[12.5px] font-bold cursor-pointer border border-[#e2e2e2] inline-flex items-center gap-2"><Copy className="w-4 h-4" /> Copia qui</button>
+            <button onClick={() => setAsk(null)} className="text-left px-3 py-1.5 rounded-lg bg-transparent hover:bg-[#f5f5f3] text-[#767676] text-[12px] font-bold cursor-pointer border-none">Annulla</button>
+          </div>
         </div>
       )}
 

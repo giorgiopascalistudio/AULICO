@@ -609,6 +609,18 @@ reporting/redditività, integrazioni esterne
   strategico.xlsx"): prezzo = riferimento × incidenza (fascia cliente 1,2/1/0,8 da `ClientRecord.tier`
   × dimensione struttura grande/media/piccola 1,2/1/0,8), campi `Quote.mktFascia/mktDimensione`,
   `QuoteLine.listBase` (righe da listino si ricalcolano; prezzo scritto a mano → listBase null).
+  Nel Marketing il campo "macro" è nascosto (listino ed editor; default 'consulenza').
+  **Nuove schede PER ACCOUNT** (workspace): **Campagne** (`CampagneTab` in `MktCampagneDate.tsx`,
+  `MktAccount.campaigns`: piattaforma/obiettivo/stato/date/budget/speso/impression/click/lead → CTR e
+  €/lead; "Registra spesa" crea `MktExpense` sponsorizzata per la quota non ancora registrata,
+  `spentRegistered`), **Date importanti** (`DateTab`, `MktAccount.importantDates`: ricorrenti annuali,
+  regole mobili pasqua/mamma/blackfriday, preavviso; "Aggiungi festività", "Prepara post" = idea nel
+  calendario 2 gg prima; segnate nel calendario con la prop `marks` e negli avvisi dell'Area) e
+  **Archivio** (`MktArchivio.tsx`: riusa il nodo `mktAssets` con `accountId/folder/data`; cartelle
+  Foto/Video/Grafiche/Logo e brand/Documenti/Altro + raccolte automatiche "Dai post" e "Dai cantieri";
+  immagini inline ridotte 1600px, video/file grandi via link; "Usa in un post"). Campagne e date
+  vivono dentro `mktAccounts`: NESSUNA regola nuova. Calendario: al rilascio su un altro giorno compare
+  il popup **Sposta qui / Copia qui** (niente più Alt/Ctrl).
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
   Marketing; nelle società operative resta `mkt-calendario` ma in **sola lettura** (consultazione).
   ⚠️ **Centro Marketing (§22-septies)** — la sezione Marketing di Strategico è stata RISTRUTTURATA
