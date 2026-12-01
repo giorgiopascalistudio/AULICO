@@ -654,6 +654,13 @@ reporting/redditività, integrazioni esterne
   automatiche piene di dati + editor (ordine, nascondi, titoli, commenti, slide aggiunte, conclusioni per periodo
   con AI) salvato in `mktReports/<acc>__pres` (campo `pres`, tipi MktPresConfig/MktPresCustomSlide); PDF e
   PowerPoint con grafici esportati come immagini. Il "Report riunione" dell'Area (tutti gli account) resta.
+  Report v3: formato **A4/A3 orizzontale/verticale** (cfg.format; pagine in unità cqw "di carta", margini su un
+  div interno perché cqw sul contenitore stesso non si risolve), palette neutra (niente colori società), copertina
+  con foto, sezioni numerate, footer n/tot, valori sopra le barre, riquadro "In sintesi" automatico, chiusura con
+  dati Strategico (COMPANY_DOC). **Editor per elemento**: clic su titolo/numeri/grafico/tabella/testo/immagine →
+  grassetto, corsivo, allineamento, dimensione, colore, sfondo, posizione (trascina o frecce); stili in
+  cfg.styles['<slideId>:<el>'] (MktPresStyle), applicati anche a PowerPoint. Componente El fuori dalla pagina
+  (ElCtx) per non rimontare durante il trascinamento.
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
   Marketing; nelle società operative resta `mkt-calendario` ma in **sola lettura** (consultazione).
   ⚠️ **Centro Marketing (§22-septies)** — la sezione Marketing di Strategico è stata RISTRUTTURATA

@@ -1525,6 +1525,22 @@ export interface MktPresConfig {
   conclusions?: string;
   /** Conclusioni per periodo (chiave `<da>_<a>`). */
   conclusionsBy?: Record<string, string>;
+  /** Formato pagina (stampa, PDF e PowerPoint). */
+  format?: { size: 'A4' | 'A3'; orient: 'orizzontale' | 'verticale' };
+  /** Stile per elemento: chiave `<slideId>:<elemento>` (title, subtitle, kicker, stats, b<n>, note…). */
+  styles?: Record<string, MktPresStyle>;
+}
+/** Stile di un elemento del Report: colore, sfondo, grassetto, corsivo, dimensione (×), allineamento,
+ *  spostamento in millesimi della larghezza pagina. */
+export interface MktPresStyle {
+  color?: string;
+  bg?: string;
+  bold?: boolean;
+  italic?: boolean;
+  size?: number;
+  align?: 'left' | 'center' | 'right';
+  dx?: number;
+  dy?: number;
 }
 
 /** Voce della Programmazione fatturazione (nodo `fatturazionePlan/<id>`): cosa va fatturato,

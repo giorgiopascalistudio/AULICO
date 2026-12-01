@@ -17,9 +17,10 @@ import React from 'react';
 import { createPortal } from 'react-dom';
 import {
   X, Printer, Download, Sparkles, Loader2, Presentation, Eye, EyeOff, ChevronUp, ChevronDown, Plus, Trash2,
-  RotateCcw, CheckCircle2, Maximize2, Minimize2,
+  RotateCcw, CheckCircle2, Maximize2, Minimize2, ChevronLeft, ChevronRight, AlignLeft, AlignCenter, AlignRight,
 } from 'lucide-react';
-import type { MktAccount, EditorialPost, MktKpiEntry, MktExpense, MktKpiPlatform, MktMonthlyReport, MktAsset, SocMktItem, MktPresConfig, MktPresCustomSlide } from '../types';
+import type { MktAccount, EditorialPost, MktKpiEntry, MktExpense, MktKpiPlatform, MktMonthlyReport, MktAsset, SocMktItem, MktPresConfig, MktPresCustomSlide, MktPresStyle } from '../types';
+import { COMPANY_DOC } from '../companyInfo';
 import { eur, safeUrl } from '../utils';
 import { callAi } from '../firebase';
 import { upcomingDates, daysUntil } from './MktCampagneDate';
@@ -46,7 +47,7 @@ type Block =
   | { t: 'images'; items: { src: string; caption: string }[] }
   | { t: 'bullets'; items: string[] }
   | { t: 'text'; text: string };
-interface Slide { id: string; kind: 'cover' | 'content' | 'end'; title: string; subtitle?: string; blocks: Block[]; custom?: boolean; note?: string }
+interface Slide { id: string; kind: 'cover' | 'content' | 'end'; title: string; subtitle?: string; blocks: Block[]; custom?: boolean; note?: string; image?: string; insight?: string; section?: number }
 
 type Range = 'settimana' | '1' | '3' | '6' | '12' | 'custom';
 
@@ -127,7 +128,9 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
     const budget = acc.budgetMonthly ? acc.budgetMonthly * nM : null;
 
     // --- copertina
-    out.push({ id: 'cover', kind: 'cover', title: acc.name, subtitle: `Report marketing · ${periodLabel}`, blocks: [] });
+    const coverImg = pub.flatMap((p) => (p.media || []).filter((m) => m.type === 'image' && imgOk(m.url)).map((m) => imgOk(m.url)))[0]
+      || assets.filter((a) => a.accountId === acc.id && a.kind === 'immagine').map((a) => imgOk(a.data || a.url))[0] || undefined;
+    out.push({ id: 'cover', kind: 'cover', title: acc.name, subtitle: periodLabel, blocks: [], image: coverImg });
     // --- indice (riempito dopo)
     out.push({ id: 'indice', kind: 'content', title: 'Indice', blocks: [] });
 
@@ -190,12 +193,15 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
         blocks.push({ t: 'chart', labels: chartMonths.map(ymShort), series: [
           { label: `${k1.label}`, color: '#161616', mode: 'barre' as const, vals: chartMonths.map((ym) => kv(pf, k1.key, ym)) },
           { label: `${k1.label} anno prec.`, color: '#161616', mode: 'barre' as const, faded: true, ref: 0, vals: chartMonths.map((ym) => kv(pf, k1.key, addMonths(ym, -12))) },
-          ...(k2 ? [{ label: k2.label, color: '#4338ca', mode: 'linea' as const, vals: chartMonths.map((ym) => kv(pf, k2.key, ym)) }] : []),
+          ...(k2 ? [{ label: k2.label, color: '#737373', mode: 'linea' as const, vals: chartMonths.map((ym) => kv(pf, k2.key, ym)) }] : []),
         ].filter((s) => s.vals.some((v) => v != null)) });
       }
       const notes = kpi.filter((k) => k.accountId === acc.id && k.platform === pf && monthsP.includes(k.ym) && k.notes).map((k) => `${ymLabel(k.ym)}: ${k.notes}`);
       if (notes.length) blocks.push({ t: 'bullets', items: notes.slice(0, 4) });
-      out.push({ id: `kpi-${pf}`, kind: 'content', title: `Risultati · ${PF_LABEL[pf]}`, subtitle: periodLabel, blocks });
+      const ups = stats.filter((x) => x.d && x.up).map((x) => `${x.l.toLowerCase()} ${x.d}`);
+      const downs = stats.filter((x) => x.d && x.up === false).map((x) => `${x.l.toLowerCase()} ${x.d}`);
+      const insight = [ups.length ? `in crescita ${ups.slice(0, 3).join(', ')}` : '', downs.length ? `in calo ${downs.slice(0, 2).join(', ')}` : ''].filter(Boolean).join('; ');
+      out.push({ id: `kpi-${pf}`, kind: 'content', title: `Risultati · ${PF_LABEL[pf]}`, subtitle: periodLabel, blocks, insight: insight ? `${insight.charAt(0).toUpperCase()}${insight.slice(1)} rispetto all'inizio del periodo.` : undefined });
     });
 
     // --- attività editoriale
@@ -249,7 +255,7 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
           ] },
           ...(nM > 1 ? [{ t: 'chart' as const, labels: monthsP.map(ymShort), series: [
             { label: 'Spesa', color: '#161616', mode: 'barre' as const, vals: perM },
-            ...(acc.budgetMonthly ? [{ label: 'Budget mensile', color: '#b45309', mode: 'linea' as const, ref: 0, vals: monthsP.map(() => acc.budgetMonthly as number) }] : []),
+            ...(acc.budgetMonthly ? [{ label: 'Budget mensile', color: '#a3a3a3', mode: 'linea' as const, ref: 0, vals: monthsP.map(() => acc.budgetMonthly as number) }] : []),
           ] }] : []),
           ...(Object.keys(byCat).length ? [{ t: 'table' as const, head: ['Voce', 'Importo', 'Quota'], rows: Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k.charAt(0).toUpperCase() + k.slice(1), eur(v), `${Math.round((v / Math.max(1, expTot)) * 100)}%`]) }] : []),
         ],
@@ -305,9 +311,10 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
   });
   const visible = ordered.filter((s) => !(cfg.hidden || {})[s.id]);
   // indice
-  const finalSlides = visible.map((s) => (s.id === 'indice'
-    ? { ...s, blocks: [{ t: 'bullets', items: visible.filter((x) => x.kind === 'content' && x.id !== 'indice').map((x, i) => `${i + 1}. ${x.title}`) } as Block] }
-    : s));
+  let secN = 0;
+  const finalSlides: Slide[] = visible.map((s) => (s.id === 'indice'
+    ? { ...s, blocks: [{ t: 'bullets', items: visible.filter((x) => x.kind === 'content' && x.id !== 'indice').map((x, i) => `${pad(i + 1)}   ${x.title}`) } as Block] }
+    : s)).map((s) => (s.kind === 'content' && s.id !== 'indice' ? { ...s, section: ++secN } : s.id === 'indice' ? { ...s, section: 0 } : s));
   const sel = ordered.find((s) => s.id === selId) || ordered[0];
 
   // ---------------- azioni editor
@@ -347,6 +354,35 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
     setAiBusy(false);
   };
 
+  // ---------------- formato e stili degli elementi
+  const fmt = cfg.format || { size: 'A4', orient: 'orizzontale' };
+  const portrait = fmt.orient === 'verticale';
+  const styles = cfg.styles || {};
+  const [selEl, setSelEl] = React.useState<string | null>(null);
+  const setStyle = (key: string, p: Partial<MktPresStyle>) => setCfg((c) => ({ ...c, styles: { ...(c.styles || {}), [key]: { ...((c.styles || {})[key] || {}), ...p } } }));
+  const clearStyle = (key: string, what: 'tutto' | 'posizione') => setCfg((c) => {
+    const st = { ...(c.styles || {}) };
+    if (what === 'tutto') delete st[key]; else st[key] = { ...(st[key] || {}), dx: 0, dy: 0 };
+    return { ...c, styles: st };
+  });
+  // trascinamento dell'elemento selezionato
+  const dragRef = React.useRef<{ key: string; x0: number; y0: number; dx0: number; dy0: number; pw: number; moved?: boolean } | null>(null);
+  const justDragged = React.useRef(false);
+  const onElDown = (e: React.PointerEvent, key: string) => {
+    if (!canEdit || key !== selEl) return;
+    const page = (e.currentTarget as HTMLElement).closest('.mkt-slide') as HTMLElement | null;
+    if (!page) return;
+    const st = styles[key] || {};
+    dragRef.current = { key, x0: e.clientX, y0: e.clientY, dx0: st.dx || 0, dy0: st.dy || 0, pw: page.getBoundingClientRect().width };
+    e.preventDefault();
+  };
+  React.useEffect(() => {
+    const mv = (e: PointerEvent) => { const d = dragRef.current; if (!d) return; if (Math.abs(e.clientX - d.x0) + Math.abs(e.clientY - d.y0) > 3) d.moved = true; if (!d.moved) return; setStyle(d.key, { dx: Math.round(d.dx0 + ((e.clientX - d.x0) / d.pw) * 1000), dy: Math.round(d.dy0 + ((e.clientY - d.y0) / d.pw) * 1000) }); };
+    const up = () => { if (dragRef.current?.moved) { justDragged.current = true; window.setTimeout(() => { justDragged.current = false; }, 50); } dragRef.current = null; };
+    window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
+    return () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   // ---------------- export PowerPoint
   const svgToPng = (svg: SVGSVGElement, w: number, h: number): Promise<string> => new Promise((resolve) => {
     const clone = svg.cloneNode(true) as SVGSVGElement;
@@ -362,66 +398,117 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
       const mod = await import('pptxgenjs');
       const PptxGenJS = (mod as any).default || (mod as any);
       const pptx = new PptxGenJS();
-      pptx.defineLayout({ name: 'A16x9', width: 10, height: 5.625 });
-      pptx.layout = 'A16x9';
+      const big = fmt.size === 'A3';
+      const [W, H] = big ? (portrait ? [11.69, 16.54] : [16.54, 11.69]) : (portrait ? [8.27, 11.69] : [11.69, 8.27]);
+      pptx.defineLayout({ name: 'PAGINA', width: W, height: H });
+      pptx.layout = 'PAGINA';
       pptx.author = 'Strategico';
       pptx.title = `${acc.name} — Report marketing ${periodLabel}`;
-      const DARK = '161616', GRAY = '8A8A8A', ACC = (acc.color || '#b45309').replace('#', '');
+      const f = big ? 1.414 : 1;                 // scala di testi e margini
+      const m = 0.63 * f;
+      const DARK = '161616', GRAY = '8A8A8A';
+      const hex = (c?: string) => (c || '').replace('#', '').toUpperCase() || undefined;
+      const stOf = (sid: string, el: string) => styles[`${sid}:${el}`] || {};
+      const off = (st: MktPresStyle) => ({ ox: ((st.dx || 0) / 1000) * W, oy: ((st.dy || 0) / 1000) * W });
+      const txt = (sl: any, text: any, sid: string, el: string, o: any) => {
+        const st = stOf(sid, el); const { ox, oy } = off(st);
+        sl.addText(text, {
+          ...o, x: o.x + ox, y: o.y + oy, fontFace: 'Arial',
+          fontSize: (o.fontSize || 12) * (st.size || 1),
+          color: hex(st.color) || o.color, bold: st.bold ?? o.bold, italic: st.italic ?? o.italic, align: st.align || o.align,
+          ...(st.bg ? { fill: { color: hex(st.bg) } } : {}),
+        });
+      };
+      const total = finalSlides.length;
       for (let si = 0; si < finalSlides.length; si++) {
         const s = finalSlides[si];
         const sl = pptx.addSlide();
-        if (s.kind === 'cover' || s.kind === 'end') {
+        if (s.kind === 'cover') {
+          sl.background = { color: 'FFFFFF' };
+          const img = s.image;
+          if (portrait) {
+            sl.addShape('rect', { x: 0, y: H * 0.45, w: W, h: H * 0.55, fill: { color: DARK } });
+            if (img) { try { const o = { x: 0, y: 0, w: W, h: H * 0.45, sizing: { type: 'cover', w: W, h: H * 0.45 } }; if (img.startsWith('data:')) sl.addImage({ data: img.slice(5), ...o }); else sl.addImage({ path: img, ...o }); } catch { /* immagine */ } }
+            txt(sl, 'REPORT MARKETING', s.id, 'kicker', { x: m, y: H * 0.5, w: W - 2 * m, h: 0.35 * f, fontSize: 11 * f, color: 'A3A3A3', bold: true, charSpacing: 4 });
+            txt(sl, s.title, s.id, 'title', { x: m, y: H * 0.55, w: W - 2 * m, h: 1.4 * f, fontSize: 38 * f, color: 'FFFFFF', bold: true });
+            txt(sl, s.subtitle || '', s.id, 'subtitle', { x: m, y: H * 0.55 + 1.4 * f, w: W - 2 * m, h: 0.5 * f, fontSize: 16 * f, color: 'D4D4D4' });
+            txt(sl, `Preparato da Strategico · ${new Date().toLocaleDateString('it-IT')}`, s.id, 'prep', { x: m, y: H - m - 0.3 * f, w: W - 2 * m, h: 0.3 * f, fontSize: 10 * f, color: GRAY });
+          } else {
+            sl.addShape('rect', { x: 0, y: 0, w: W * 0.58, h: H, fill: { color: DARK } });
+            if (img) { try { const o = { x: W * 0.58, y: 0, w: W * 0.42, h: H, sizing: { type: 'cover', w: W * 0.42, h: H } }; if (img.startsWith('data:')) sl.addImage({ data: img.slice(5), ...o }); else sl.addImage({ path: img, ...o }); } catch { /* immagine */ } }
+            else sl.addShape('rect', { x: W * 0.58, y: 0, w: W * 0.42, h: H, fill: { color: 'EDEDEB' } });
+            txt(sl, 'REPORT MARKETING', s.id, 'kicker', { x: m, y: H * 0.3, w: W * 0.58 - 2 * m, h: 0.35 * f, fontSize: 11 * f, color: 'A3A3A3', bold: true, charSpacing: 4 });
+            txt(sl, s.title, s.id, 'title', { x: m, y: H * 0.36, w: W * 0.58 - 2 * m, h: 1.6 * f, fontSize: 40 * f, color: 'FFFFFF', bold: true });
+            txt(sl, s.subtitle || '', s.id, 'subtitle', { x: m, y: H * 0.36 + 1.6 * f, w: W * 0.58 - 2 * m, h: 0.5 * f, fontSize: 16 * f, color: 'D4D4D4' });
+            txt(sl, `Preparato da Strategico · ${new Date().toLocaleDateString('it-IT')}`, s.id, 'prep', { x: m, y: H - m - 0.3 * f, w: W * 0.58 - 2 * m, h: 0.3 * f, fontSize: 10 * f, color: GRAY });
+          }
+          continue;
+        }
+        if (s.kind === 'end') {
           sl.background = { color: DARK };
-          sl.addShape('rect', { x: 0, y: 0, w: 0.18, h: 5.625, fill: { color: ACC } });
-          sl.addText(s.title, { x: 0.7, y: s.kind === 'cover' ? 1.8 : 2.0, w: 8.6, h: 1.2, fontSize: s.kind === 'cover' ? 40 : 36, bold: true, color: 'FFFFFF', fontFace: 'Arial' });
-          if (s.subtitle) sl.addText(s.subtitle, { x: 0.7, y: s.kind === 'cover' ? 3.0 : 3.1, w: 8.6, h: 0.6, fontSize: 16, color: 'C9C9C9', fontFace: 'Arial' });
-          sl.addText('Strategico · Aulico', { x: 0.7, y: 5.0, w: 8.6, h: 0.4, fontSize: 11, color: GRAY });
+          txt(sl, s.title, s.id, 'title', { x: m, y: H * 0.36, w: W - 2 * m, h: 1.2 * f, fontSize: 40 * f, color: 'FFFFFF', bold: true });
+          txt(sl, [STRAT.legalName, STRAT.address, [STRAT.contacts, STRAT.pec].filter(Boolean).join(' · ')].filter(Boolean).join('\n'), s.id, 'subtitle', { x: m, y: H * 0.36 + 1.3 * f, w: W - 2 * m, h: 1.2 * f, fontSize: 13 * f, color: 'C9C9C9', valign: 'top' });
           continue;
         }
         sl.background = { color: 'FFFFFF' };
-        sl.addText(s.title, { x: 0.6, y: 0.3, w: 8.8, h: 0.6, fontSize: 22, bold: true, color: DARK, fontFace: 'Arial' });
-        if (s.subtitle) sl.addText(s.subtitle, { x: 0.6, y: 0.82, w: 8.8, h: 0.3, fontSize: 11, color: GRAY, fontFace: 'Arial' });
-        sl.addShape('rect', { x: 0.6, y: 1.13, w: 1.0, h: 0.05, fill: { color: ACC } });
-        let top = 1.3; const bottom = s.note ? 4.65 : 5.05;
+        const cw0 = W - 2 * m;
+        txt(sl, `SEZIONE ${pad(s.section || 0)}`, s.id, 'kicker', { x: m, y: m * 0.75, w: cw0, h: 0.28 * f, fontSize: 9 * f, color: GRAY, bold: true, charSpacing: 3 });
+        txt(sl, s.title, s.id, 'title', { x: m, y: m * 0.75 + 0.27 * f, w: cw0, h: 0.6 * f, fontSize: 24 * f, color: DARK, bold: true });
+        if (s.subtitle) txt(sl, s.subtitle, s.id, 'subtitle', { x: m, y: m * 0.75 + 0.85 * f, w: cw0, h: 0.3 * f, fontSize: 11 * f, color: '6B6B6B' });
+        sl.addShape('line', { x: m, y: m * 0.75 + 1.2 * f, w: cw0, h: 0, line: { color: 'E5E5E5', width: 0.75 } });
+        let top = m * 0.75 + 1.38 * f;
+        const callout = s.note || s.insight;
+        const bottom = H - m - 0.35 * f - (callout ? 0.6 * f : 0);
         const statsB = s.blocks.find((b) => b.t === 'stats') as Extract<Block, { t: 'stats' }> | undefined;
         if (statsB && statsB.items.length) {
-          const n = statsB.items.length; const w = (8.8 - (n - 1) * 0.15) / n;
-          statsB.items.forEach((st, i) => {
-            const x = 0.6 + i * (w + 0.15);
-            sl.addShape('roundRect', { x, y: top, w, h: 0.95, fill: { color: 'F5F5F3' }, line: { color: 'E2E2E2' }, rectRadius: 0.08 });
-            sl.addText(st.v, { x, y: top + 0.08, w, h: 0.45, fontSize: n > 5 ? 15 : 18, bold: true, color: DARK, align: 'center', fontFace: 'Arial' });
-            sl.addText(st.l, { x, y: top + 0.5, w, h: 0.22, fontSize: 8.5, color: '555555', align: 'center', fontFace: 'Arial' });
-            if (st.d) sl.addText(st.d, { x, y: top + 0.7, w, h: 0.2, fontSize: 8, bold: true, color: st.up === false ? 'E11D48' : st.up ? '059669' : '8A8A8A', align: 'center', fontFace: 'Arial' });
+          const st = stOf(s.id, 'stats'); const { ox, oy } = off(st);
+          const cols = portrait ? Math.min(3, statsB.items.length) : Math.min(6, statsB.items.length);
+          const rows = Math.ceil(statsB.items.length / cols);
+          const w = (cw0 - (cols - 1) * 0.12 * f) / cols, h = 0.95 * f;
+          statsB.items.forEach((it, i) => {
+            const x = m + (i % cols) * (w + 0.12 * f) + ox, y = top + Math.floor(i / cols) * (h + 0.12 * f) + oy;
+            sl.addShape('rect', { x, y, w, h, fill: { color: hex(st.bg) || 'F7F7F5' }, line: { color: 'E5E5E5', width: 0.5 } });
+            sl.addShape('rect', { x, y, w: 0.05 * f, h, fill: { color: hex(st.color) || DARK } });
+            sl.addText(it.l.toUpperCase(), { x: x + 0.12 * f, y: y + 0.08 * f, w: w - 0.2 * f, h: 0.22 * f, fontSize: 7.5 * f * (st.size || 1), color: '6B6B6B', bold: true, fontFace: 'Arial' });
+            sl.addText(it.v, { x: x + 0.12 * f, y: y + 0.3 * f, w: w - 0.2 * f, h: 0.4 * f, fontSize: 18 * f * (st.size || 1), color: hex(st.color) || DARK, bold: true, fontFace: 'Arial' });
+            if (it.d) sl.addText(it.d, { x: x + 0.12 * f, y: y + 0.68 * f, w: w - 0.2 * f, h: 0.2 * f, fontSize: 8 * f, bold: true, color: it.up === false ? 'B91C1C' : it.up ? '047857' : GRAY, fontFace: 'Arial' });
           });
-          top += 1.1;
+          top += rows * (h + 0.12 * f) + 0.12 * f;
         }
         const rest = s.blocks.filter((b) => b.t !== 'stats');
-        const cols = Math.max(1, rest.length);
-        const cw = (8.8 - (cols - 1) * 0.25) / cols; const ch = bottom - top;
+        const n = Math.max(1, rest.length);
+        const gap = 0.25 * f;
         for (let bi = 0; bi < rest.length; bi++) {
-          const b = rest[bi]; const x = 0.6 + bi * (cw + 0.25);
+          const b = rest[bi]; const el = `b${s.blocks.indexOf(b)}`; const st = stOf(s.id, el); const { ox, oy } = off(st);
+          const bw = portrait ? cw0 : (cw0 - (n - 1) * gap) / n;
+          const bh = portrait ? ((bottom - top) - (n - 1) * gap) / n : bottom - top;
+          const x = (portrait ? m : m + bi * (bw + gap)) + ox;
+          const y = (portrait ? top + bi * (bh + gap) : top) + oy;
+          if (st.bg) sl.addShape('rect', { x, y, w: bw, h: bh, fill: { color: hex(st.bg) } });
           if (b.t === 'chart') {
             const svg = document.querySelector(`svg[data-chart="${s.id}-${s.blocks.indexOf(b)}"]`) as SVGSVGElement | null;
-            if (svg) { const png = await svgToPng(svg, 900, 300); if (png) sl.addImage({ data: png.replace(/^data:/, ''), x, y: top, w: Math.min(cw, ch * 3), h: Math.min(ch, cw / 3) }); }
+            if (svg) { const ch = portrait ? 560 : 330; const png = await svgToPng(svg, 900, ch); if (png) { const iw = Math.min(bw, bh * (900 / ch)); sl.addImage({ data: png.replace(/^data:/, ''), x, y, w: iw, h: iw * (ch / 900) }); } }
           } else if (b.t === 'table') {
-            const rows = [b.head.map((h) => ({ text: h, options: { bold: true, color: 'FFFFFF', fill: { color: DARK } } })), ...b.rows.slice(0, 10).map((r) => r.map((c) => ({ text: c })))];
-            sl.addTable(rows, { x, y: top, w: cw, fontSize: cols > 1 ? 8.5 : 10, fontFace: 'Arial', color: '333333', border: { type: 'solid', color: 'E2E2E2', pt: 0.5 }, autoPage: false });
+            const rows = [b.head.map((hd) => ({ text: hd, options: { bold: true, color: DARK, fill: { color: 'F1F1EF' } } })), ...b.rows.slice(0, 10).map((r) => r.map((c) => ({ text: c, options: { color: hex(st.color) || '333333' } })))];
+            sl.addTable(rows, { x, y, w: bw, fontSize: (n > 1 && !portrait ? 8.5 : 10) * f * (st.size || 1), fontFace: 'Arial', border: { type: 'solid', color: 'E5E5E5', pt: 0.5 }, autoPage: false });
           } else if (b.t === 'images') {
-            const imgs = b.items.slice(0, 8); const gc = imgs.length === 1 ? 1 : 4; const gw = (cw - (gc - 1) * 0.12) / gc; const gh = imgs.length === 1 ? ch : Math.min(1.5, (ch - 0.3) / Math.ceil(imgs.length / gc) - 0.25);
+            const imgs = b.items.slice(0, 8); const gc = imgs.length === 1 ? 1 : portrait ? 2 : 4;
+            const gw = (bw - (gc - 1) * 0.12 * f) / gc; const rowsN = Math.ceil(imgs.length / gc); const gh = imgs.length === 1 ? bh : Math.min(gw * 0.75, (bh - rowsN * 0.3 * f) / rowsN);
             imgs.forEach((im, i) => {
-              const ix = x + (i % gc) * (gw + 0.12), iy = top + Math.floor(i / gc) * (gh + 0.32);
-              try { if (im.src.startsWith('data:')) sl.addImage({ data: im.src.slice(5), x: ix, y: iy, w: gw, h: gh, sizing: { type: 'cover', w: gw, h: gh } }); else sl.addImage({ path: im.src, x: ix, y: iy, w: gw, h: gh, sizing: { type: 'cover', w: gw, h: gh } }); } catch { /* immagine non caricabile */ }
-              if (im.caption) sl.addText(im.caption, { x: ix, y: iy + gh + 0.02, w: gw, h: 0.26, fontSize: 7.5, color: '555555', fontFace: 'Arial' });
+              const ix = x + (i % gc) * (gw + 0.12 * f), iy = y + Math.floor(i / gc) * (gh + 0.32 * f);
+              try { if (im.src.startsWith('data:')) sl.addImage({ data: im.src.slice(5), x: ix, y: iy, w: gw, h: gh, sizing: { type: 'cover', w: gw, h: gh } }); else sl.addImage({ path: im.src, x: ix, y: iy, w: gw, h: gh, sizing: { type: 'cover', w: gw, h: gh } }); } catch { /* immagine */ }
+              if (im.caption) sl.addText(im.caption, { x: ix, y: iy + gh + 0.02 * f, w: gw, h: 0.26 * f, fontSize: 7.5 * f, color: '6B6B6B', fontFace: 'Arial' });
             });
           } else if (b.t === 'bullets') {
-            sl.addText(b.items.map((t) => ({ text: t, options: { bullet: { code: '2022' }, breakLine: true } })), { x, y: top, w: cw, h: ch, fontSize: 12, color: '333333', fontFace: 'Arial', valign: 'top', paraSpaceAfter: 6 });
+            txt(sl, b.items.map((t) => ({ text: t, options: { bullet: { code: '25AA' }, breakLine: true } })), s.id, el, { x: x - ox, y: y - oy, w: bw, h: bh, fontSize: 12.5 * f, color: '262626', valign: 'top', paraSpaceAfter: 8 });
           } else if (b.t === 'text') {
-            sl.addText(b.text || '—', { x, y: top, w: cw, h: ch, fontSize: 13, color: '333333', fontFace: 'Arial', valign: 'top' });
+            txt(sl, b.text || '—', s.id, el, { x: x - ox, y: y - oy, w: bw, h: bh, fontSize: 13 * f, color: '262626', valign: 'top' });
           }
         }
-        if (s.note) sl.addText(s.note, { x: 0.6, y: 4.7, w: 8.8, h: 0.4, fontSize: 10.5, italic: true, color: '7C2D12', fill: { color: 'FFF7ED' }, fontFace: 'Arial' });
-        sl.addText(`${acc.name} · ${periodLabel}`, { x: 0.6, y: 5.2, w: 6, h: 0.3, fontSize: 8.5, color: GRAY });
-        sl.addText(String(si + 1), { x: 8.9, y: 5.2, w: 0.5, h: 0.3, fontSize: 8.5, color: GRAY, align: 'right' });
+        if (callout) txt(sl, s.note ? s.note : `In sintesi: ${s.insight}`, s.id, s.note ? 'note' : 'insight', { x: m, y: H - m - 0.35 * f - 0.55 * f, w: cw0, h: 0.45 * f, fontSize: 10.5 * f, color: '262626', fill: { color: 'F1F1EF' }, valign: 'middle' });
+        sl.addShape('line', { x: m, y: H - m * 0.85, w: cw0, h: 0, line: { color: 'E5E5E5', width: 0.5 } });
+        sl.addText(`${acc.name} · ${periodLabel}`, { x: m, y: H - m * 0.8, w: cw0 * 0.7, h: 0.28 * f, fontSize: 8 * f, color: GRAY, fontFace: 'Arial' });
+        sl.addText(`Strategico · ${si + 1} / ${total}`, { x: m + cw0 * 0.5, y: H - m * 0.8, w: cw0 * 0.5, h: 0.28 * f, fontSize: 8 * f, color: GRAY, align: 'right', fontFace: 'Arial' });
       }
       const safe = `Report ${acc.name} ${periodLabel}`.replace(/[^\w\- ]+/g, '').trim();
       await pptx.writeFile({ fileName: `${safe || 'Report marketing'}.pptx` });
@@ -431,17 +518,29 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
 
   const inp = 'w-full px-2.5 py-1.5 rounded-lg border border-[#e2e2e2] text-[12.5px] outline-none focus:border-[#161616] bg-white';
   const lbl = 'text-[10.5px] font-bold uppercase tracking-wider text-[#767676]';
+  const selSt: MktPresStyle = selEl ? styles[selEl] || {} : {};
+  const EL_NAMES: Record<string, string> = { kicker: 'Etichetta sezione', title: 'Titolo', subtitle: 'Sottotitolo', stats: 'Numeri chiave', note: 'Commento', insight: 'Riquadro "In sintesi"', prep: 'Firma', image: 'Immagine' };
+  const elName = (key: string) => {
+    const [sid, el] = key.split(':');
+    if (EL_NAMES[el]) return EL_NAMES[el];
+    const sl = finalSlides.find((x) => x.id === sid);
+    const b = sl?.blocks[Number(el.slice(1))];
+    return b ? ({ chart: 'Grafico', table: 'Tabella', images: 'Immagini', bullets: 'Elenco', text: 'Testo', stats: 'Numeri chiave' } as Record<string, string>)[b.t] : 'Elemento';
+  };
+  const SWATCH = ['#161616', '#404040', '#737373', '#a3a3a3', '#ffffff', '#b91c1c', '#c2410c', '#047857', '#1d4ed8', '#6d28d9'];
+  const BG = ['', '#f5f5f3', '#e5e5e5', '#161616', '#fef3c7', '#dcfce7', '#dbeafe'];
+  const pageCss = `@media print { @page { size: ${fmt.size} ${portrait ? 'portrait' : 'landscape'}; margin: 0; } body * { visibility: hidden; } .mkt-pres, .mkt-pres * { visibility: visible; } .mkt-pres { position: absolute; left: 0; top: 0; width: 100%; padding: 0 !important; gap: 0 !important; max-width: none !important; } .mkt-slide { page-break-after: always; break-after: page; box-shadow: none !important; border: none !important; border-radius: 0 !important; width: 100% !important; } .mkt-wrap { outline: none !important; } [data-el] { outline: none !important; } .no-print { display: none !important; } }`;
 
   const body = (
-    <div className={full ? 'fixed inset-0 z-[210] bg-[#ecebe7] flex flex-col' : 'relative h-[calc(100vh-220px)] min-h-[560px] bg-[#ecebe7] flex flex-col rounded-[20px] border border-[#e2e2e2] overflow-hidden'}>
-      <style>{`@media print { @page { size: A4 landscape; margin: 0; } body * { visibility: hidden; } .mkt-pres, .mkt-pres * { visibility: visible; } .mkt-pres { position: absolute; left: 0; top: 0; width: 100%; padding: 0 !important; gap: 0 !important; } .mkt-slide { page-break-after: always; break-after: page; box-shadow: none !important; border: none !important; border-radius: 0 !important; width: 100% !important; max-width: none !important; outline: none !important; } .no-print { display: none !important; } }`}</style>
+    <div className={full ? 'fixed inset-0 z-[210] bg-[#e9e8e4] flex flex-col' : 'relative h-[calc(100vh-220px)] min-h-[560px] bg-[#e9e8e4] flex flex-col rounded-[20px] border border-[#e2e2e2] overflow-hidden'}>
+      <style>{pageCss}</style>
       {/* barra */}
       <div className="no-print flex items-center justify-between gap-3 flex-wrap px-4 py-2.5 bg-white border-b border-[#e2e2e2]">
         <div className="min-w-0 flex items-center gap-2">
           <Presentation className="w-5 h-5 shrink-0" />
           <b className="text-[15px] text-[#161616] truncate">Report · {acc.name}</b>
           <span className="text-[12px] text-[#8f8f8f] font-semibold hidden xl:inline">{periodLabel}</span>
-          {canEdit && <span className="text-[11.5px] font-semibold text-[#8f8f8f] inline-flex items-center gap-1">{saveState === 'saving' ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Salvataggio…</> : saveState === 'saved' ? <><CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Modifiche salvate</> : 'Le modifiche si salvano da sole'}</span>}
+          {canEdit && <span className="text-[11.5px] font-semibold text-[#8f8f8f] inline-flex items-center gap-1">{saveState === 'saving' ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Salvataggio…</> : saveState === 'saved' ? <><CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" /> Salvato</> : null}</span>}
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px]">
@@ -456,7 +555,15 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
               <input type="date" value={cTo} onChange={(e) => e.target.value && setCTo(e.target.value)} className="px-2 py-1.5 rounded-lg border border-[#e2e2e2] text-[12px] font-semibold outline-none" />
             </span>
           )}
-          <button onClick={() => window.print()} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#e2e2e2] hover:border-[#161616] text-[#161616] text-[12.5px] font-bold cursor-pointer"><Printer className="w-4 h-4" /> PDF</button>
+          <select value={fmt.size} onChange={(e) => patch({ format: { ...fmt, size: e.target.value as 'A4' | 'A3' } })} className="px-2 py-1.5 rounded-lg border border-[#e2e2e2] text-[12px] font-bold outline-none bg-white cursor-pointer" title="Formato pagina">
+            <option value="A4">A4</option><option value="A3">A3</option>
+          </select>
+          <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px]">
+            {([['orizzontale', 'Orizzontale'], ['verticale', 'Verticale']] as const).map(([o, l]) => (
+              <button key={o} onClick={() => patch({ format: { ...fmt, orient: o } })} className={`text-[11.5px] font-bold px-2.5 py-1.5 rounded-full cursor-pointer border-none ${fmt.orient === o ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}>{l}</button>
+            ))}
+          </div>
+          <button onClick={() => { setSelEl(null); setTimeout(() => window.print(), 50); }} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-[#e2e2e2] hover:border-[#161616] text-[#161616] text-[12.5px] font-bold cursor-pointer"><Printer className="w-4 h-4" /> PDF</button>
           <button onClick={exportPptx} disabled={exporting} className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#161616] hover:bg-black text-white text-[12.5px] font-bold cursor-pointer border-none disabled:opacity-50">{exporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />} PowerPoint</button>
           {inline
             ? <button onClick={() => setFull((v) => !v)} title={full ? 'Riduci' : 'Schermo intero'} className="w-9 h-9 rounded-xl border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer">{full ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}</button>
@@ -466,12 +573,12 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
 
       <div className="flex-1 min-h-0 flex">
         {/* elenco slide */}
-        <aside className="no-print w-[230px] shrink-0 bg-white border-r border-[#e2e2e2] overflow-y-auto p-2 hidden md:flex flex-col gap-1">
+        <aside className="no-print w-[220px] shrink-0 bg-white border-r border-[#e2e2e2] overflow-y-auto p-2 hidden md:flex flex-col gap-1">
           {ordered.map((s) => {
             const hid = !!(cfg.hidden || {})[s.id];
             const n = finalSlides.findIndex((x) => x.id === s.id) + 1;
             return (
-              <div key={s.id} onClick={() => { setSelId(s.id); document.getElementById(`sl-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} className={`group flex items-center gap-1.5 px-2 py-1.5 rounded-lg cursor-pointer ${sel?.id === s.id ? 'bg-[#161616] text-white' : 'hover:bg-[#f5f5f3] text-[#333]'} ${hid ? 'opacity-50' : ''}`}>
+              <div key={s.id} onClick={() => { setSelId(s.id); setSelEl(null); document.getElementById(`sl-${s.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }} className={`group flex items-center gap-1.5 px-2 py-1.5 rounded-lg cursor-pointer ${sel?.id === s.id ? 'bg-[#161616] text-white' : 'hover:bg-[#f5f5f3] text-[#333]'} ${hid ? 'opacity-50' : ''}`}>
                 <span className={`w-5 text-[10.5px] font-bold text-center ${sel?.id === s.id ? 'text-white/60' : 'text-[#a0a0a0]'}`}>{hid ? '–' : n}</span>
                 <span className="flex-1 text-[12px] font-semibold truncate">{s.title}{s.custom ? ' ✎' : ''}</span>
                 {canEdit && (
@@ -498,78 +605,128 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
           )}
         </aside>
 
-        {/* slide */}
-        <div className="flex-1 min-w-0 overflow-y-auto">
-          <div className="mkt-pres max-w-[960px] mx-auto p-4 sm:p-6 flex flex-col gap-5">
+        {/* pagine */}
+        <div className="flex-1 min-w-0 overflow-y-auto" onClick={() => { if (!justDragged.current) setSelEl(null); }}>
+          <div className={`mkt-pres mx-auto p-4 sm:p-8 flex flex-col gap-6 ${portrait ? 'max-w-[680px]' : 'max-w-[1000px]'}`}>
             {finalSlides.map((s, i) => (
-              <div key={s.id} id={`sl-${s.id}`} onClick={() => setSelId(s.id)} className={`cursor-pointer rounded-[18px] ${sel?.id === s.id ? 'outline outline-2 outline-offset-4 outline-[#161616]' : ''}`}>
-                <SlideView s={s} n={i + 1} footer={`${acc.name} · ${periodLabel}`} accent={acc.color || '#b45309'} />
+              <div key={s.id} id={`sl-${s.id}`} onClick={(e) => { e.stopPropagation(); if (justDragged.current) return; setSelId(s.id); setSelEl(null); }} className={`mkt-wrap cursor-pointer ${sel?.id === s.id && !selEl ? 'outline outline-2 outline-offset-4 outline-[#161616]' : ''}`}>
+                <SlideView
+                  s={s} n={i + 1} total={finalSlides.length} footer={`${acc.name} · ${periodLabel}`}
+                  portrait={portrait} styles={styles} selEl={selEl} editable={canEdit}
+                  onSelEl={(k) => { setSelId(s.id); setSelEl(k); }} onElDown={onElDown}
+                />
               </div>
             ))}
           </div>
         </div>
 
-        {/* pannello modifica */}
+        {/* pannello */}
         {canEdit && sel && (
           <aside className="no-print w-[290px] shrink-0 bg-white border-l border-[#e2e2e2] overflow-y-auto p-3 hidden lg:flex flex-col gap-3">
-            <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Modifica slide</p>
-            <label className="flex flex-col gap-1"><span className={lbl}>Titolo</span>
-              <input value={selCustom ? selCustom.title : sel.title} onChange={(e) => (selCustom ? setCustom(sel.id, { title: e.target.value }) : setEdit(sel.id, { title: e.target.value }))} className={inp} /></label>
-            {!selCustom && (
-              <label className="flex flex-col gap-1"><span className={lbl}>Sottotitolo</span>
-                <input value={sel.subtitle || ''} onChange={(e) => setEdit(sel.id, { subtitle: e.target.value })} className={inp} /></label>
-            )}
-
-            {sel.id === 'conclusioni' && (
-              <div className="flex flex-col gap-1">
-                <div className="flex items-center justify-between"><span className={lbl}>Testo</span>
-                  <button onClick={writeAi} disabled={aiBusy} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#e2e2e2] text-[11px] font-bold bg-white cursor-pointer disabled:opacity-50">{aiBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />} Scrivi con l'AI</button></div>
-                <textarea rows={9} value={(cfg.conclusionsBy || {})[periodKey] ?? cfg.conclusions ?? ''} onChange={(e) => { const v = e.target.value; setCfg((c) => ({ ...c, conclusionsBy: { ...(c.conclusionsBy || {}), [periodKey]: v } })); }} placeholder="Cosa è andato bene, cosa migliorare, raccomandazioni…" className={`${inp} resize-none`} />
-              </div>
-            )}
-
-            {selCustom && (
+            {selEl ? (
               <>
-                {(selCustom.layout === 'testo' || selCustom.layout === 'immagine' || selCustom.layout === 'elenco') && (
-                  <label className="flex flex-col gap-1"><span className={lbl}>{selCustom.layout === 'elenco' ? 'Punti (uno per riga)' : 'Testo'}</span>
-                    <textarea rows={8} value={selCustom.text || ''} onChange={(e) => setCustom(sel.id, { text: e.target.value })} className={`${inp} resize-none`} /></label>
+                <div className="flex items-center justify-between">
+                  <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">{elName(selEl)}</p>
+                  <button onClick={() => setSelEl(null)} className="text-[11.5px] font-bold bg-transparent border-none cursor-pointer text-[#555]">Slide</button>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button onClick={() => setStyle(selEl, { bold: !(selSt.bold ?? false) })} className={`w-9 h-9 rounded-lg border font-black cursor-pointer ${selSt.bold ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white border-[#e2e2e2]'}`}>B</button>
+                  <button onClick={() => setStyle(selEl, { italic: !selSt.italic })} className={`w-9 h-9 rounded-lg border italic font-bold cursor-pointer ${selSt.italic ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white border-[#e2e2e2]'}`}>I</button>
+                  <span className="w-px h-6 bg-[#e5e5e5] mx-1" />
+                  {(['left', 'center', 'right'] as const).map((a) => (
+                    <button key={a} onClick={() => setStyle(selEl, { align: a })} className={`w-9 h-9 rounded-lg border cursor-pointer flex items-center justify-center ${selSt.align === a ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white border-[#e2e2e2]'}`}>{a === 'left' ? <AlignLeft className="w-4 h-4" /> : a === 'center' ? <AlignCenter className="w-4 h-4" /> : <AlignRight className="w-4 h-4" />}</button>
+                  ))}
+                </div>
+                <div className="flex flex-col gap-1"><span className={lbl}>Dimensione</span>
+                  <div className="flex items-center gap-2">
+                    <button onClick={() => setStyle(selEl, { size: Math.max(0.5, Math.round(((selSt.size || 1) - 0.1) * 10) / 10) })} className="w-9 h-9 rounded-lg border border-[#e2e2e2] bg-white cursor-pointer font-bold">–</button>
+                    <span className="text-[13px] font-bold w-14 text-center">{Math.round((selSt.size || 1) * 100)}%</span>
+                    <button onClick={() => setStyle(selEl, { size: Math.min(3, Math.round(((selSt.size || 1) + 0.1) * 10) / 10) })} className="w-9 h-9 rounded-lg border border-[#e2e2e2] bg-white cursor-pointer font-bold">+</button>
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1"><span className={lbl}>Colore</span>
+                  <div className="flex flex-wrap gap-1.5 items-center">
+                    {SWATCH.map((c) => <button key={c} onClick={() => setStyle(selEl, { color: c })} className={`w-6 h-6 rounded-full cursor-pointer border ${selSt.color === c ? 'ring-2 ring-offset-1 ring-[#2563eb]' : ''}`} style={{ background: c, borderColor: '#d4d4d4' }} />)}
+                    <input type="color" value={selSt.color || '#161616'} onChange={(e) => setStyle(selEl, { color: e.target.value })} className="w-7 h-7 p-0 border-none bg-transparent cursor-pointer" title="Altro colore" />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1"><span className={lbl}>Sfondo</span>
+                  <div className="flex flex-wrap gap-1.5 items-center">
+                    {BG.map((c) => <button key={c || 'none'} onClick={() => setStyle(selEl, { bg: c || undefined })} className={`w-6 h-6 rounded-md cursor-pointer border text-[10px] ${(selSt.bg || '') === c ? 'ring-2 ring-offset-1 ring-[#2563eb]' : ''}`} style={{ background: c || '#fff', borderColor: '#d4d4d4' }}>{c ? '' : '∅'}</button>)}
+                    <input type="color" value={selSt.bg || '#ffffff'} onChange={(e) => setStyle(selEl, { bg: e.target.value })} className="w-7 h-7 p-0 border-none bg-transparent cursor-pointer" title="Altro sfondo" />
+                  </div>
+                </div>
+                <div className="flex flex-col gap-1"><span className={lbl}>Posizione</span>
+                  <p className="text-[11.5px] text-[#6b6b6b]">Trascina l'elemento nella pagina, oppure usa le frecce.</p>
+                  <div className="grid grid-cols-3 gap-1 w-[120px]">
+                    <span /><button onClick={() => setStyle(selEl, { dy: (selSt.dy || 0) - 5 })} className="h-8 rounded-lg border border-[#e2e2e2] bg-white cursor-pointer flex items-center justify-center"><ChevronUp className="w-4 h-4" /></button><span />
+                    <button onClick={() => setStyle(selEl, { dx: (selSt.dx || 0) - 5 })} className="h-8 rounded-lg border border-[#e2e2e2] bg-white cursor-pointer flex items-center justify-center"><ChevronLeft className="w-4 h-4" /></button>
+                    <button onClick={() => clearStyle(selEl, 'posizione')} title="Posizione originale" className="h-8 rounded-lg border border-[#e2e2e2] bg-white cursor-pointer flex items-center justify-center"><RotateCcw className="w-3.5 h-3.5" /></button>
+                    <button onClick={() => setStyle(selEl, { dx: (selSt.dx || 0) + 5 })} className="h-8 rounded-lg border border-[#e2e2e2] bg-white cursor-pointer flex items-center justify-center"><ChevronRight className="w-4 h-4" /></button>
+                    <span /><button onClick={() => setStyle(selEl, { dy: (selSt.dy || 0) + 5 })} className="h-8 rounded-lg border border-[#e2e2e2] bg-white cursor-pointer flex items-center justify-center"><ChevronDown className="w-4 h-4" /></button><span />
+                  </div>
+                </div>
+                <button onClick={() => clearStyle(selEl, 'tutto')} className="self-start inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#e2e2e2] bg-white text-[11.5px] font-bold cursor-pointer"><RotateCcw className="w-3.5 h-3.5" /> Ripristina elemento</button>
+              </>
+            ) : (
+              <>
+                <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Modifica slide</p>
+                <p className="text-[11.5px] text-[#6b6b6b] -mt-1">Clicca un elemento della pagina (titolo, numeri, grafico, testo…) per cambiarne colore, grassetto, dimensione e posizione.</p>
+                <label className="flex flex-col gap-1"><span className={lbl}>Titolo</span>
+                  <input value={selCustom ? selCustom.title : sel.title} onChange={(e) => (selCustom ? setCustom(sel.id, { title: e.target.value }) : setEdit(sel.id, { title: e.target.value }))} className={inp} /></label>
+                {!selCustom && (
+                  <label className="flex flex-col gap-1"><span className={lbl}>Sottotitolo</span>
+                    <input value={sel.subtitle || ''} onChange={(e) => setEdit(sel.id, { subtitle: e.target.value })} className={inp} /></label>
                 )}
-                {selCustom.layout === 'immagine' && (
-                  <div className="flex flex-col gap-1"><span className={lbl}>Immagine dall'Archivio</span>
-                    {archiveImgs.length === 0 ? <p className="text-[11.5px] text-[#8f8f8f]">Archivio vuoto: incolla un link qui sotto.</p> : (
-                      <div className="grid grid-cols-4 gap-1 max-h-[150px] overflow-y-auto">
-                        {archiveImgs.map((a) => { const u = a.data || a.url || ''; return <button key={a.id} onClick={() => setCustom(sel.id, { image: u })} className={`aspect-square rounded-md overflow-hidden p-0 border-2 cursor-pointer ${selCustom.image === u ? 'border-[#161616]' : 'border-transparent'}`}><img src={imgOk(u)} alt="" className="w-full h-full object-cover" /></button>; })}
+                {sel.id === 'conclusioni' && (
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-center justify-between"><span className={lbl}>Testo</span>
+                      <button onClick={writeAi} disabled={aiBusy} className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-[#e2e2e2] text-[11px] font-bold bg-white cursor-pointer disabled:opacity-50">{aiBusy ? <Loader2 className="w-3 h-3 animate-spin" /> : <Sparkles className="w-3 h-3" />} Scrivi con l'AI</button></div>
+                    <textarea rows={9} value={(cfg.conclusionsBy || {})[periodKey] ?? cfg.conclusions ?? ''} onChange={(e) => { const v = e.target.value; setCfg((c) => ({ ...c, conclusionsBy: { ...(c.conclusionsBy || {}), [periodKey]: v } })); }} placeholder="Cosa è andato bene, cosa migliorare, raccomandazioni…" className={`${inp} resize-none`} />
+                  </div>
+                )}
+                {selCustom && (
+                  <>
+                    {(selCustom.layout === 'testo' || selCustom.layout === 'immagine' || selCustom.layout === 'elenco') && (
+                      <label className="flex flex-col gap-1"><span className={lbl}>{selCustom.layout === 'elenco' ? 'Punti (uno per riga)' : 'Testo'}</span>
+                        <textarea rows={8} value={selCustom.text || ''} onChange={(e) => setCustom(sel.id, { text: e.target.value })} className={`${inp} resize-none`} /></label>
+                    )}
+                    {selCustom.layout === 'immagine' && (
+                      <div className="flex flex-col gap-1"><span className={lbl}>Immagine dall'Archivio</span>
+                        {archiveImgs.length === 0 ? <p className="text-[11.5px] text-[#8f8f8f]">Archivio vuoto: incolla un link qui sotto.</p> : (
+                          <div className="grid grid-cols-4 gap-1 max-h-[150px] overflow-y-auto">
+                            {archiveImgs.map((a) => { const u = a.data || a.url || ''; return <button key={a.id} onClick={() => setCustom(sel.id, { image: u })} className={`aspect-square rounded-md overflow-hidden p-0 border-2 cursor-pointer ${selCustom.image === u ? 'border-[#161616]' : 'border-transparent'}`}><img src={imgOk(u)} alt="" className="w-full h-full object-cover" /></button>; })}
+                          </div>
+                        )}
+                        <input value={selCustom.image && !selCustom.image.startsWith('data:') ? selCustom.image : ''} onChange={(e) => setCustom(sel.id, { image: e.target.value || null })} placeholder="…oppure link immagine" className={inp} />
                       </div>
                     )}
-                    <input value={selCustom.image && !selCustom.image.startsWith('data:') ? selCustom.image : ''} onChange={(e) => setCustom(sel.id, { image: e.target.value || null })} placeholder="…oppure link immagine" className={inp} />
-                  </div>
-                )}
-                {selCustom.layout === 'numeri' && (
-                  <div className="flex flex-col gap-1.5"><span className={lbl}>Numeri</span>
-                    {(selCustom.numbers || []).map((nb, i) => (
-                      <div key={i} className="grid grid-cols-[1fr_80px_auto] gap-1">
-                        <input value={nb.l} onChange={(e) => setCustom(sel.id, { numbers: (selCustom.numbers || []).map((x, j) => (j === i ? { ...x, l: e.target.value } : x)) })} placeholder="Etichetta" className={inp} />
-                        <input value={nb.v} onChange={(e) => setCustom(sel.id, { numbers: (selCustom.numbers || []).map((x, j) => (j === i ? { ...x, v: e.target.value } : x)) })} placeholder="Valore" className={inp} />
-                        <button onClick={() => setCustom(sel.id, { numbers: (selCustom.numbers || []).filter((_, j) => j !== i) })} className="w-7 text-rose-500 bg-transparent border-none cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                    {selCustom.layout === 'numeri' && (
+                      <div className="flex flex-col gap-1.5"><span className={lbl}>Numeri</span>
+                        {(selCustom.numbers || []).map((nb, i) => (
+                          <div key={i} className="grid grid-cols-[1fr_80px_auto] gap-1">
+                            <input value={nb.l} onChange={(e) => setCustom(sel.id, { numbers: (selCustom.numbers || []).map((x, j) => (j === i ? { ...x, l: e.target.value } : x)) })} placeholder="Etichetta" className={inp} />
+                            <input value={nb.v} onChange={(e) => setCustom(sel.id, { numbers: (selCustom.numbers || []).map((x, j) => (j === i ? { ...x, v: e.target.value } : x)) })} placeholder="Valore" className={inp} />
+                            <button onClick={() => setCustom(sel.id, { numbers: (selCustom.numbers || []).filter((_, j) => j !== i) })} className="w-7 text-rose-500 bg-transparent border-none cursor-pointer"><Trash2 className="w-3.5 h-3.5" /></button>
+                          </div>
+                        ))}
+                        {(selCustom.numbers || []).length < 6 && <button onClick={() => setCustom(sel.id, { numbers: [...(selCustom.numbers || []), { l: '', v: '' }] })} className="self-start text-[11.5px] font-bold bg-transparent border-none cursor-pointer inline-flex items-center gap-1"><Plus className="w-3 h-3" /> Numero</button>}
                       </div>
-                    ))}
-                    {(selCustom.numbers || []).length < 6 && <button onClick={() => setCustom(sel.id, { numbers: [...(selCustom.numbers || []), { l: '', v: '' }] })} className="self-start text-[11.5px] font-bold bg-transparent border-none cursor-pointer inline-flex items-center gap-1"><Plus className="w-3 h-3" /> Numero</button>}
-                  </div>
+                    )}
+                  </>
                 )}
+                {sel.kind === 'content' && (
+                  <label className="flex flex-col gap-1"><span className={lbl}>Commento sulla slide</span>
+                    <textarea rows={3} value={(cfg.edits || {})[sel.id]?.note || ''} onChange={(e) => setEdit(sel.id, { note: e.target.value })} placeholder="Una frase che spiega il dato al cliente (sostituisce il riquadro automatico)" className={`${inp} resize-none`} /></label>
+                )}
+                <div className="flex items-center gap-2 flex-wrap pt-1 border-t border-[#f0f0f0]">
+                  <button onClick={() => toggleHide(sel.id)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#e2e2e2] bg-white text-[11.5px] font-bold cursor-pointer">{(cfg.hidden || {})[sel.id] ? <><Eye className="w-3.5 h-3.5" /> Mostra</> : <><EyeOff className="w-3.5 h-3.5" /> Nascondi</>}</button>
+                  {!selCustom && (cfg.edits || {})[sel.id] && <button onClick={() => resetSlide(sel.id)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#e2e2e2] bg-white text-[11.5px] font-bold cursor-pointer"><RotateCcw className="w-3.5 h-3.5" /> Ripristina testi</button>}
+                  {selCustom && <button onClick={() => delCustom(sel.id)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 text-[11.5px] font-bold cursor-pointer"><Trash2 className="w-3.5 h-3.5" /> Elimina</button>}
+                </div>
+                <p className="text-[11px] text-[#a0a0a0]">I numeri si aggiornano dai dati ogni volta che apri il report; testi, stili, posizioni e slide aggiunte restano salvati.</p>
               </>
             )}
-
-            {sel.kind === 'content' && (
-              <label className="flex flex-col gap-1"><span className={lbl}>Commento sulla slide</span>
-                <textarea rows={3} value={(cfg.edits || {})[sel.id]?.note || ''} onChange={(e) => setEdit(sel.id, { note: e.target.value })} placeholder="Una frase che spiega il dato al cliente (compare in evidenza)" className={`${inp} resize-none`} /></label>
-            )}
-
-            <div className="flex items-center gap-2 flex-wrap pt-1 border-t border-[#f0f0f0]">
-              <button onClick={() => toggleHide(sel.id)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#e2e2e2] bg-white text-[11.5px] font-bold cursor-pointer">{(cfg.hidden || {})[sel.id] ? <><Eye className="w-3.5 h-3.5" /> Mostra</> : <><EyeOff className="w-3.5 h-3.5" /> Nascondi</>}</button>
-              {!selCustom && (cfg.edits || {})[sel.id] && <button onClick={() => resetSlide(sel.id)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#e2e2e2] bg-white text-[11.5px] font-bold cursor-pointer"><RotateCcw className="w-3.5 h-3.5" /> Ripristina</button>}
-              {selCustom && <button onClick={() => delCustom(sel.id)} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 text-[11.5px] font-bold cursor-pointer"><Trash2 className="w-3.5 h-3.5" /> Elimina</button>}
-            </div>
-            <p className="text-[11px] text-[#a0a0a0]">I numeri si aggiornano dai dati ogni volta che apri il report; titoli, commenti e slide aggiunte restano salvati.</p>
           </aside>
         )}
       </div>
@@ -578,95 +735,181 @@ export const MktPresentazione: React.FC<Props> = ({ acc, posts, kpi, expenses, e
   return full ? createPortal(body, document.body) : body;
 };
 
-// ------------------------------------------------------------------ resa slide
-const MiniChart: React.FC<{ id: string; b: Extract<Block, { t: 'chart' }> }> = ({ id, b }) => {
-  const W = 900, H = 300, PL = 56, PR = 56, PT = 14, PB = 30, PW = W - PL - PR, PH = H - PT - PB;
+// ------------------------------------------------------------------ resa pagine
+/** Grafico per le pagine (SVG puro, esportabile): valori sopra le barre, palette neutra. */
+const MiniChart: React.FC<{ id: string; b: Extract<Block, { t: 'chart' }>; mainColor?: string; tall?: boolean }> = ({ id, b, mainColor, tall }) => {
+  const W = 900, H = tall ? 560 : 330, PL = 58, PR = 58, PT = 30, PB = 32, PW = W - PL - PR, PH = H - PT - PB;
   const n = b.labels.length, slot = PW / Math.max(1, n), xc = (i: number) => PL + (i + 0.5) * slot;
   const nice = (v: number) => { if (v <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(v))); const k = v / p; return (k <= 1 ? 1 : k <= 2 ? 2 : k <= 2.5 ? 2.5 : k <= 5 ? 5 : 10) * p; };
   const grp = b.series.map((s, i) => (s.ref != null ? s.ref : i));
   const maxOf = (g: number) => nice(Math.max(0, ...b.series.flatMap((s, i) => (grp[i] === g ? s.vals.map((v) => v ?? 0) : []))));
   const scales = b.series.map((_, i) => maxOf(grp[i]));
   const y = (v: number, i: number) => PT + PH - (v / scales[i]) * PH;
+  const colorOf = (s: Extract<Block, { t: 'chart' }>['series'][number], i: number) => (mainColor && (i === 0 || s.ref === 0) ? mainColor : s.color);
   const bars = b.series.map((s, i) => ({ s, i })).filter((x) => x.s.mode === 'barre');
-  const bw = Math.min(34, (slot * 0.72) / Math.max(1, bars.length));
+  const bw = Math.min(46, (slot * 0.7) / Math.max(1, bars.length));
   const right = b.series.findIndex((s, i) => grp[i] !== 0 && s.mode === 'linea' && s.ref == null);
   const fmt = (v: number) => (v >= 10000 ? `${Math.round(v / 1000)}k` : v.toLocaleString('it-IT', { maximumFractionDigits: 1 }));
+  const showVals = n <= 12;
   return (
-    <div className="flex flex-col gap-1.5 min-w-0 h-full">
+    <div className="flex flex-col h-full min-h-0" style={{ gap: '0.5em' }}>
       <svg data-chart={id} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="xMidYMid meet" className="w-full flex-1 min-h-0" style={{ fontFamily: 'Arial, sans-serif' }}>
-        {[0, 0.5, 1].map((t) => <line key={t} x1={PL} x2={W - PR} y1={PT + PH - t * PH} y2={PT + PH - t * PH} stroke="#eeeeee" />)}
-        {[0, 0.5, 1].map((t) => <text key={`l${t}`} x={PL - 6} y={PT + PH - t * PH + 4} textAnchor="end" fontSize="15" fill="#8f8f8f">{fmt(scales[0] * t)}</text>)}
-        {right >= 0 && [0, 0.5, 1].map((t) => <text key={`r${t}`} x={W - PR + 6} y={PT + PH - t * PH + 4} fontSize="15" fill={b.series[right].color}>{fmt(scales[right] * t)}</text>)}
-        {b.labels.map((l, i) => <text key={i} x={xc(i)} y={H - 8} textAnchor="middle" fontSize="15" fill="#8f8f8f" fontWeight="700">{l}</text>)}
-        {bars.map(({ s, i: si }, bi) => s.vals.map((v, i) => v == null ? null : <rect key={`${si}-${i}`} x={xc(i) - (bars.length * bw) / 2 + bi * bw + 1} y={y(v, si)} width={bw - 2} height={Math.max(1, PT + PH - y(v, si))} rx={3} fill={s.color} opacity={s.faded ? 0.22 : 0.9} />))}
+        {[0, 0.5, 1].map((t) => <line key={t} x1={PL} x2={W - PR} y1={PT + PH - t * PH} y2={PT + PH - t * PH} stroke="#ececec" />)}
+        {[0, 0.5, 1].map((t) => <text key={`l${t}`} x={PL - 8} y={PT + PH - t * PH + 5} textAnchor="end" fontSize="14" fill="#a3a3a3">{fmt(scales[0] * t)}</text>)}
+        {right >= 0 && [0, 0.5, 1].map((t) => <text key={`r${t}`} x={W - PR + 8} y={PT + PH - t * PH + 5} fontSize="14" fill="#737373">{fmt(scales[right] * t)}</text>)}
+        {b.labels.map((l, i) => <text key={i} x={xc(i)} y={H - 8} textAnchor="middle" fontSize="15" fill="#737373" fontWeight="700">{l}</text>)}
+        {bars.map(({ s, i: si }, bi) => s.vals.map((v, i) => {
+          if (v == null) return null;
+          const x = xc(i) - (bars.length * bw) / 2 + bi * bw + 2;
+          return (
+            <g key={`${si}-${i}`}>
+              <rect x={x} y={y(v, si)} width={bw - 4} height={Math.max(1, PT + PH - y(v, si))} fill={colorOf(s, si)} opacity={s.faded ? 0.18 : 1} />
+              {showVals && !s.faded && <text x={x + (bw - 4) / 2} y={y(v, si) - 7} textAnchor="middle" fontSize="13" fill="#404040" fontWeight="700">{fmt(v)}</text>}
+            </g>
+          );
+        }))}
         {b.series.map((s, si) => {
           if (s.mode !== 'linea') return null;
           let d = ''; let pen = false;
           s.vals.forEach((v, i) => { if (v == null) { pen = false; return; } d += `${pen ? 'L' : 'M'}${xc(i)} ${y(v, si)} `; pen = true; });
-          return <g key={si}><path d={d} fill="none" stroke={s.color} strokeWidth={2.5} strokeDasharray={s.ref != null ? '6 5' : undefined} />{s.ref == null && s.vals.map((v, i) => v == null ? null : <circle key={i} cx={xc(i)} cy={y(v, si)} r={3.5} fill="#fff" stroke={s.color} strokeWidth={2} />)}</g>;
+          return <g key={si}><path d={d} fill="none" stroke={colorOf(s, si)} strokeWidth={3} strokeDasharray={s.ref != null ? '7 6' : undefined} />{s.ref == null && s.vals.map((v, i) => v == null ? null : <circle key={i} cx={xc(i)} cy={y(v, si)} r={5} fill="#fff" stroke={colorOf(s, si)} strokeWidth={2.5} />)}</g>;
         })}
-        <line x1={PL} x2={W - PR} y1={PT + PH} y2={PT + PH} stroke="#cfcfcf" />
+        <line x1={PL} x2={W - PR} y1={PT + PH} y2={PT + PH} stroke="#bdbdbd" />
       </svg>
-      <div className="flex flex-wrap gap-3 shrink-0">
-        {b.series.map((s, i) => <span key={i} className="inline-flex items-center gap-1.5 text-[11px] text-[#555] font-semibold"><span className="w-2.5 h-2.5 rounded-sm" style={{ background: s.color, opacity: s.faded ? 0.3 : 1 }} />{s.label}</span>)}
+      <div className="flex flex-wrap shrink-0" style={{ gap: '0.4em 1.2em' }}>
+        {b.series.map((s, i) => <span key={i} className="inline-flex items-center text-[#525252] font-semibold" style={{ fontSize: '0.8em', gap: '0.4em' }}><span style={{ width: '0.8em', height: '0.8em', background: colorOf(s, i), opacity: s.faded ? 0.25 : 1, display: 'inline-block' }} />{s.label}</span>)}
       </div>
     </div>
   );
 };
 
-const SlideView: React.FC<{ s: Slide; n: number; footer: string; accent: string }> = ({ s, n, footer, accent }) => {
-  if (s.kind === 'cover' || s.kind === 'end') {
+const STRAT = COMPANY_DOC.strategico || ({} as any);
+
+const SlideView: React.FC<{
+  s: Slide; n: number; total: number; footer: string; portrait: boolean;
+  styles: Record<string, MktPresStyle>; selEl: string | null; editable: boolean;
+  onSelEl: (key: string) => void; onElDown: (e: React.PointerEvent, key: string) => void;
+}> = ({ s, n, total, footer, portrait, styles, selEl, editable, onSelEl, onElDown }) => {
+  const k = portrait ? 1.414 : 1;                       // stesse misure "di carta" in verticale
+  const u = (x: number) => `${(x * k).toFixed(3)}cqw`;
+  const ctx = { sid: s.id, styles, selEl, editable, onSelEl, onElDown, k };
+  return <ElCtx.Provider value={ctx}><SlideBody s={s} n={n} total={total} footer={footer} portrait={portrait} styles={styles} u={u} /></ElCtx.Provider>;
+};
+
+/** Contesto dell'elemento modificabile (definito fuori dalla pagina: niente rimontaggi durante il trascinamento). */
+const ElCtx = React.createContext<{ sid: string; styles: Record<string, MktPresStyle>; selEl: string | null; editable: boolean; onSelEl: (k: string) => void; onElDown: (e: React.PointerEvent, k: string) => void; k: number } | null>(null);
+/** Elemento modificabile: clic = seleziona, trascina = sposta; stile salvato per pagina:elemento. */
+const El: React.FC<{ id: string; base: number; className?: string; style?: React.CSSProperties; children: React.ReactNode }> = ({ id, base, className = '', style, children }) => {
+  const c = React.useContext(ElCtx);
+  if (!c) return <div className={className} style={style}>{children}</div>;
+  const key = `${c.sid}:${id}`;
+  const st = c.styles[key] || {};
+  const on = c.selEl === key;
+  return (
+    <div
+      data-el={key}
+      onClick={c.editable ? (e) => { e.stopPropagation(); c.onSelEl(key); } : undefined}
+      onPointerDown={c.editable ? (e) => c.onElDown(e, key) : undefined}
+      className={`${className} ${c.editable ? (on ? 'cursor-move outline outline-2 outline-dashed outline-offset-2 outline-[#2563eb]' : 'hover:outline hover:outline-1 hover:outline-offset-2 hover:outline-[#93c5fd]') : ''}`}
+      style={{
+        position: 'relative', left: st.dx ? `${st.dx / 10}cqw` : undefined, top: st.dy ? `${st.dy / 10}cqw` : undefined,
+        fontSize: `${(base * c.k * (st.size || 1)).toFixed(3)}cqw`, color: st.color, background: st.bg, fontWeight: st.bold === undefined ? undefined : st.bold ? 800 : 400,
+        fontStyle: st.italic ? 'italic' : undefined, textAlign: st.align, padding: st.bg ? '0.5em 0.8em' : undefined, borderRadius: st.bg ? '0.4em' : undefined,
+        ...style,
+      }}
+    >{children}</div>
+  );
+};
+
+const SlideBody: React.FC<{ s: Slide; n: number; total: number; footer: string; portrait: boolean; styles: Record<string, MktPresStyle>; u: (x: number) => string }> = ({ s, n, total, footer, portrait, styles, u }) => {
+  if (s.kind === 'cover') {
+    const img = s.image;
     return (
-      <div className="mkt-slide aspect-[16/9] w-full rounded-[18px] bg-[#161616] text-white p-[6%] flex flex-col justify-center relative overflow-hidden shadow-sm">
-        <span className="absolute left-0 top-0 bottom-0 w-[1.8%]" style={{ background: accent }} />
-        {s.kind === 'cover' && <p className="text-[12px] font-bold uppercase tracking-[0.2em] text-[#8a8a8a] mb-3">Report marketing</p>}
-        <p className="text-[clamp(26px,5vw,52px)] font-black tracking-tight leading-tight">{s.title}</p>
-        {s.subtitle && <p className="text-[clamp(13px,2vw,20px)] text-[#c9c9c9] mt-2">{s.subtitle}</p>}
-        <p className="absolute bottom-[5%] left-[6%] text-[12px] text-[#8a8a8a]">Strategico · Aulico</p>
+      <div className="mkt-slide w-full bg-white overflow-hidden shadow-sm" style={{ aspectRatio: portrait ? '0.7071' : '1.4142', containerType: 'inline-size' }}>
+        <div className={`w-full h-full flex ${portrait ? 'flex-col' : 'flex-row'}`}>
+          {portrait && <div className="w-full bg-[#ededeb]" style={{ height: '45%' }}>{img && <El id="image" base={1} className="w-full h-full"><img src={img} alt="" className="w-full h-full object-cover" /></El>}</div>}
+          <div className="bg-[#161616] text-white flex flex-col justify-center relative" style={{ width: portrait ? '100%' : '58%', height: portrait ? '55%' : '100%', padding: u(5.4) }}>
+            <El id="kicker" base={0.9} className="font-bold uppercase text-[#a3a3a3]" style={{ letterSpacing: '0.25em' }}>Report marketing</El>
+            <El id="title" base={4.2} className="font-black leading-[1.05] tracking-tight" style={{ marginTop: '0.25em' }}>{s.title}</El>
+            {s.subtitle && <El id="subtitle" base={1.5} className="text-[#d4d4d4]" style={{ marginTop: '0.6em' }}>{s.subtitle}</El>}
+            <div className="absolute" style={{ left: u(5.4), bottom: u(4) }}><El id="prep" base={0.85} className="text-[#8a8a8a]">Preparato da Strategico · {new Date().toLocaleDateString('it-IT')}</El></div>
+          </div>
+          {!portrait && <div className="bg-[#ededeb]" style={{ width: '42%', height: '100%' }}>{img && <El id="image" base={1} className="w-full h-full"><img src={img} alt="" className="w-full h-full object-cover" /></El>}</div>}
+        </div>
+      </div>
+    );
+  }
+  if (s.kind === 'end') {
+    return (
+      <div className="mkt-slide w-full bg-[#161616] text-white overflow-hidden shadow-sm relative" style={{ aspectRatio: portrait ? '0.7071' : '1.4142', containerType: 'inline-size' }}>
+      <div className="absolute inset-0 flex flex-col justify-center" style={{ padding: u(5.4) }}>
+        <El id="title" base={4.2} className="font-black tracking-tight">{s.title}</El>
+        <El id="subtitle" base={1.2} className="text-[#c9c9c9] leading-relaxed" style={{ marginTop: '1em' }}>
+          <div className="font-bold text-white">{STRAT.legalName || 'Strategico'}</div>
+          {STRAT.address && <div>{STRAT.address}</div>}
+          {[STRAT.contacts, STRAT.pec].filter(Boolean).length > 0 && <div>{[STRAT.contacts, STRAT.pec].filter(Boolean).join(' · ')}</div>}
+        </El>
+      </div>
       </div>
     );
   }
   const stats = s.blocks.find((b) => b.t === 'stats') as Extract<Block, { t: 'stats' }> | undefined;
   const rest = s.blocks.filter((b) => b.t !== 'stats');
+  const callout = s.note || s.insight;
+  const sCols = portrait ? Math.min(3, stats?.items.length || 1) : Math.min(6, stats?.items.length || 1);
   return (
-    <div className="mkt-slide aspect-[16/9] w-full rounded-[18px] bg-white border border-[#e2e2e2] px-[5%] pt-[3.5%] pb-[5%] flex flex-col relative overflow-hidden shadow-sm">
-      <p className="text-[clamp(17px,2.6vw,26px)] font-black tracking-tight text-[#161616] leading-tight">{s.title}</p>
-      {s.subtitle && <p className="text-[12px] text-[#8f8f8f] font-semibold">{s.subtitle}</p>}
-      <span className="block w-14 h-1 mt-1.5 mb-3" style={{ background: accent }} />
+    <div className="mkt-slide w-full bg-white overflow-hidden shadow-sm relative" style={{ aspectRatio: portrait ? '0.7071' : '1.4142', containerType: 'inline-size' }}>
+    <div className="absolute inset-0 flex flex-col" style={{ padding: `${u(4)} ${u(5.4)} ${u(5.2)}` }}>
+      <El id="kicker" base={0.9} className="font-bold uppercase text-[#8a8a8a]" style={{ letterSpacing: '0.2em' }}>Sezione {pad(s.section || 0)}</El>
+      <El id="title" base={2.8} className="font-black tracking-tight text-[#161616] leading-tight" style={{ marginTop: '0.15em' }}>{s.title}</El>
+      {s.subtitle && <El id="subtitle" base={1.15} className="text-[#6b6b6b] font-semibold" style={{ marginTop: '0.2em' }}>{s.subtitle}</El>}
+      <div className="w-full bg-[#e5e5e5] shrink-0" style={{ height: 1, margin: `${u(1.2)} 0 ${u(1.4)}` }} />
       {stats && stats.items.length > 0 && (
-        <div className="grid gap-2 mb-3" style={{ gridTemplateColumns: `repeat(${Math.min(6, stats.items.length)}, minmax(0, 1fr))` }}>
-          {stats.items.map((x, i) => (
-            <div key={i} className="rounded-[12px] bg-[#f5f5f3] border border-[#e8e8e6] px-2 py-2 text-center min-w-0">
-              <p className="text-[clamp(14px,2.1vw,22px)] font-black text-[#161616] leading-none truncate">{x.v}</p>
-              <p className="text-[10.5px] text-[#555] font-semibold mt-1 truncate">{x.l}</p>
-              {x.d && <p className={`text-[10px] font-extrabold mt-0.5 ${x.up === false ? 'text-rose-500' : x.up ? 'text-emerald-600' : 'text-[#8f8f8f]'}`}>{x.d}</p>}
-            </div>
-          ))}
-        </div>
-      )}
-      <div className="flex-1 min-h-0 overflow-hidden grid gap-4" style={{ gridTemplateColumns: `repeat(${Math.max(1, rest.length)}, minmax(0, 1fr))` }}>
-        {rest.map((b, bi) => (
-          <div key={bi} className="min-w-0 min-h-0 overflow-hidden">
-            {b.t === 'chart' && <MiniChart id={`${s.id}-${s.blocks.indexOf(b)}`} b={b} />}
-            {b.t === 'table' && (
-              <table className="w-full text-[11px] border-collapse">
-                <thead><tr>{b.head.map((h, i) => <th key={i} className="text-left font-bold px-2 py-1.5 text-white" style={{ background: '#161616' }}>{h}</th>)}</tr></thead>
-                <tbody>{b.rows.slice(0, 10).map((r, i) => <tr key={i} className={i % 2 ? 'bg-[#fafaf8]' : ''}>{r.map((c, j) => <td key={j} className="px-2 py-1.5 border-b border-[#eee] text-[#333]">{c}</td>)}</tr>)}</tbody>
-              </table>
-            )}
-            {b.t === 'images' && (
-              b.items.length === 1
-                ? <img src={b.items[0].src} alt="" className="w-full h-full max-h-[300px] object-cover rounded-xl bg-[#f0f0f0]" />
-                : <div className="grid grid-cols-4 gap-2">{b.items.map((im, i) => <div key={i} className="min-w-0"><img src={im.src} alt="" className="w-full aspect-[4/3] object-cover rounded-lg bg-[#f0f0f0]" /><p className="text-[10px] text-[#555] truncate mt-0.5">{im.caption}</p></div>)}</div>
-            )}
-            {b.t === 'bullets' && <ul className="flex flex-col gap-2 list-none p-0 m-0">{b.items.map((t, i) => <li key={i} className="text-[clamp(12px,1.5vw,15px)] text-[#333] leading-snug flex gap-2"><span className="w-1.5 h-1.5 rounded-full mt-[7px] shrink-0" style={{ background: accent }} />{t}</li>)}</ul>}
-            {b.t === 'text' && (b.text ? <p className="text-[clamp(12px,1.6vw,16px)] text-[#333] whitespace-pre-wrap leading-relaxed">{b.text}</p> : <p className="text-[13px] text-[#a0a0a0] italic no-print">Testo da scrivere: usa il pannello a destra (anche con l'AI).</p>)}
+        <El id="stats" base={1.3} className="shrink-0" style={{ marginBottom: u(1.4) }}>
+          <div className="grid" style={{ gridTemplateColumns: `repeat(${sCols}, minmax(0, 1fr))`, gap: '0.8em' }}>
+            {stats.items.map((x, i) => (
+              <div key={i} className="bg-[#f7f7f5] border border-[#e5e5e5] min-w-0" style={{ borderLeft: `0.25em solid ${(styles[`${s.id}:stats`] || {}).color || '#161616'}`, padding: '0.7em 0.9em' }}>
+                <p className="font-bold uppercase text-[#6b6b6b] truncate" style={{ fontSize: '0.7em', letterSpacing: '0.08em' }}>{x.l}</p>
+                <p className="font-black leading-none truncate" style={{ fontSize: '2em', marginTop: '0.25em', color: 'inherit' }}>{x.v}</p>
+                {x.d && <p className={`font-extrabold ${x.up === false ? 'text-[#b91c1c]' : x.up ? 'text-[#047857]' : 'text-[#8a8a8a]'}`} style={{ fontSize: '0.75em', marginTop: '0.3em' }}>{x.d}</p>}
+              </div>
+            ))}
           </div>
-        ))}
+        </El>
+      )}
+      <div className="flex-1 min-h-0 grid" style={{ gap: u(2), gridTemplateColumns: portrait ? '1fr' : `repeat(${Math.max(1, rest.length)}, minmax(0, 1fr))`, gridTemplateRows: portrait ? `repeat(${Math.max(1, rest.length)}, minmax(0, 1fr))` : '1fr' }}>
+        {rest.map((b) => {
+          const el = `b${s.blocks.indexOf(b)}`;
+          const st = styles[`${s.id}:${el}`] || {};
+          return (
+            <El key={el} id={el} base={b.t === 'table' ? 1.05 : b.t === 'bullets' ? 1.35 : b.t === 'text' ? 1.4 : b.t === 'chart' ? 1.35 : 1.1} className="min-w-0 min-h-0 overflow-hidden h-full">
+              {b.t === 'chart' && <MiniChart id={`${s.id}-${s.blocks.indexOf(b)}`} b={b} mainColor={st.color} tall={portrait} />}
+              {b.t === 'table' && (
+                <table className="w-full border-collapse">
+                  <thead><tr>{b.head.map((h, i) => <th key={i} className="text-left font-bold text-[#161616] bg-[#f1f1ef] border-b border-[#d4d4d4]" style={{ padding: '0.5em 0.7em' }}>{h}</th>)}</tr></thead>
+                  <tbody>{b.rows.slice(0, 10).map((r, i) => <tr key={i}>{r.map((c, j) => <td key={j} className="border-b border-[#ececec]" style={{ padding: '0.45em 0.7em', color: st.color || '#333' }}>{c}</td>)}</tr>)}</tbody>
+                </table>
+              )}
+              {b.t === 'images' && (
+                b.items.length === 1
+                  ? <img src={b.items[0].src} alt="" className="w-full h-full object-cover bg-[#f0f0f0]" />
+                  : <div className="grid" style={{ gridTemplateColumns: `repeat(${portrait ? 2 : 4}, minmax(0, 1fr))`, gap: '0.6em' }}>{b.items.map((im, i) => <div key={i} className="min-w-0"><img src={im.src} alt="" className="w-full aspect-[4/3] object-cover bg-[#f0f0f0]" /><p className="text-[#6b6b6b] truncate" style={{ fontSize: '0.7em', marginTop: '0.3em' }}>{im.caption}</p></div>)}</div>
+              )}
+              {b.t === 'bullets' && <ul className="flex flex-col list-none p-0 m-0" style={{ gap: '0.6em' }}>{b.items.map((t, i) => <li key={i} className="leading-snug flex text-[#262626]" style={{ gap: '0.6em', color: st.color }}><span className="shrink-0" style={{ width: '0.4em', height: '0.4em', marginTop: '0.45em', background: st.color || '#161616' }} />{t}</li>)}</ul>}
+              {b.t === 'text' && (b.text ? <p className="whitespace-pre-wrap leading-relaxed text-[#262626]" style={{ color: st.color }}>{b.text}</p> : <p className="text-[#a0a0a0] italic no-print" style={{ fontSize: '0.8em' }}>Testo da scrivere: usa il pannello a destra (anche con l'AI).</p>)}
+            </El>
+          );
+        })}
       </div>
-      {s.note && <p className="mt-2 text-[12.5px] font-semibold text-[#7c2d12] bg-[#fff7ed] border-l-4 rounded-r-lg px-3 py-1.5" style={{ borderColor: accent }}>{s.note}</p>}
-      <p className="absolute bottom-[3%] left-[5%] text-[10px] text-[#8a8a8a]">{footer}</p>
-      <p className="absolute bottom-[3%] right-[5%] text-[10px] text-[#8a8a8a]">{n}</p>
+      {callout && (
+        <El id={s.note ? 'note' : 'insight'} base={1.2} className="shrink-0 bg-[#f1f1ef] text-[#262626]" style={{ marginTop: u(1.4), padding: '0.7em 1em', borderLeft: '0.3em solid #161616' }}>
+          {s.note ? s.note : <><b>In sintesi:</b> {s.insight}</>}
+        </El>
+      )}
+      <div className="absolute flex items-center justify-between text-[#8a8a8a] border-t border-[#ececec]" style={{ left: u(5.4), right: u(5.4), bottom: u(1.8), paddingTop: u(0.6), fontSize: u(0.85) }}>
+        <span>{footer}</span><span>Strategico · {n} / {total}</span>
+      </div>
+    </div>
     </div>
   );
 };
