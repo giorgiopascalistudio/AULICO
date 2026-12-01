@@ -20,6 +20,7 @@ import {
   Mail, MessageCircle, Star, Image as ImageIcon, Send, Copy, Loader2, Camera,
   CalendarHeart, FolderOpen,
   Search, List,
+  ChevronLeft, ChevronRight,
 } from 'lucide-react';
 import type {
   MktAccount, MktKpiEntry, MktKpiPlatform, MktExpense, MktMonthlyReport,
@@ -33,7 +34,7 @@ import CampagneTab, { effectiveStatus } from './MktCampagne';
 import ArchivioTab from './MktArchivio';
 import MktPresentazione from './MktPresentazione';
 import MktChat from './MktChat';
-import KpiChart, { type KpiSeries, type KpiSeriesMode } from './KpiChart';
+import KpiChart, { KpiScorecards, kfmt, type KpiSeries, type KpiSeriesMode, type KpiCardData } from './KpiChart';
 import HubCestino from './HubCestino';
 import { PeriodSelect } from './PeriodSelect';
 import { eur, safeUrl } from '../utils';
@@ -916,11 +917,17 @@ const KpiGrid: React.FC<{
     });
     return d;
   });
-  // Confronto a scelta (fino a 3 voci, anche di piattaforme diverse), ognuna a barre/linea/puntini.
-  const [sel, setSel] = React.useState<{ pf: MktKpiPlatform; key: string; mode: KpiSeriesMode }[]>(() => [
-    { pf, key: metrics[0].key, mode: 'barre' },
-    ...(metrics[1] ? [{ pf, key: metrics[1].key, mode: 'linea' as KpiSeriesMode }] : []),
-  ]);
+  // Vista professionale: scheda selezionata → grafico principale; confronto facoltativo.
+  const [focusKey, setFocusKey] = React.useState(metrics[0].key);
+  const [compare, setCompare] = React.useState<{ pf: MktKpiPlatform; key: string } | null>(null);
+  const [chartType, setChartType] = React.useState<'barre' | 'linea'>('barre');
+  const [showPrev, setShowPrev] = React.useState(true);
+  const [focusIdx, setFocusIdx] = React.useState<number>(() => {
+    let last = -1;
+    months.forEach((ym, i) => { if (metrics.some((mt) => saved[ym]?.metrics?.[mt.key] != null)) last = i; });
+    if (last >= 0) return last;
+    return year === new Date().getFullYear() ? new Date().getMonth() : 11;
+  });
   const [saveState, setSaveState] = React.useState<'idle' | 'saving' | 'saved'>('idle');
   const saveTimer = React.useRef<number | undefined>(undefined);
   const flushRef = React.useRef<() => void>(() => {});
@@ -959,19 +966,33 @@ const KpiGrid: React.FC<{
     return s === '' ? null : Number(s);
   };
   const monthShort = (ym: string) => new Date(Number(ym.slice(0, 4)), Number(ym.slice(5)) - 1, 1).toLocaleDateString('it-IT', { month: 'short' });
-  const SEL_COLORS = ['#161616', '#4338ca', '#059669'];
   const pfLabel = (p: MktKpiPlatform) => KPI_PLATFORMS.find((x) => x.id === p)?.label || p;
   const metricLabel = (p: MktKpiPlatform, k: string) => KPI_METRICS[p].find((m) => m.key === k)?.label || k;
   const valFor = (p: MktKpiPlatform, key: string, ym: string): number | null => {
-    if (p === pf) return valOf(ym, key);
+    if (p === pf && draft[ym]) return valOf(ym, key);
     const e = kpi.find((k) => k.accountId === acc.id && k.platform === p && k.ym === ym);
     const v = e?.metrics?.[key];
     return v == null ? null : Number(v);
   };
-  const series: KpiSeries[] = sel.map((x, i) => ({
-    id: `${x.pf}-${x.key}`, label: `${x.pf === pf ? '' : `${pfLabel(x.pf)} · `}${metricLabel(x.pf, x.key)}`,
-    color: SEL_COLORS[i % SEL_COLORS.length], mode: x.mode, vals: months.map((ym) => valFor(x.pf, x.key, ym)),
+  const focusYm = months[focusIdx];
+  const prevYmOf = (ym: string) => { const [yy, mm] = ym.split('-').map(Number); return mm === 1 ? `${yy - 1}-12` : `${yy}-${pad(mm - 1)}`; };
+  const cards: KpiCardData[] = metrics.map((mt) => ({
+    key: mt.key, label: mt.label,
+    value: valFor(pf, mt.key, focusYm), prev: valFor(pf, mt.key, prevYmOf(focusYm)),
+    spark: months.map((ym) => valFor(pf, mt.key, ym)),
+    unit: mt.key.endsWith('Pct') ? '%' : '',
   }));
+  const prevYearVals = months.map((ym) => valFor(pf, focusKey, `${year - 1}${ym.slice(4)}`));
+  const hasPrevYear = prevYearVals.some((v) => v != null);
+  const series: KpiSeries[] = [
+    { id: 'main', label: `${metricLabel(pf, focusKey)} ${year}`, color: '#161616', mode: chartType, vals: months.map((ym) => valFor(pf, focusKey, ym)), scaleGroup: 'main' },
+    ...(showPrev && hasPrevYear ? [{ id: 'prev', label: `${metricLabel(pf, focusKey)} ${year - 1}`, color: '#161616', mode: chartType, vals: prevYearVals, scaleGroup: 'main', faded: true } as KpiSeries] : []),
+    ...(compare ? [{ id: 'cmp', label: `${compare.pf === pf ? '' : `${pfLabel(compare.pf)} · `}${metricLabel(compare.pf, compare.key)}`, color: '#4338ca', mode: 'linea' as KpiSeriesMode, vals: months.map((ym) => valFor(compare.pf, compare.key, ym)), scaleGroup: 'cmp' }] : []),
+  ];
+  const mainVals = series[0].vals.filter((v): v is number => v != null);
+  const totalYear = mainVals.reduce((a, b) => a + b, 0);
+  const bestIdx = series[0].vals.reduce<number>((bi, v, i, arr) => (v != null && (arr[bi] == null || v > (arr[bi] as number)) ? i : bi), 0);
+  const stockLike = /follower|utentiAttivi|stranieriPct/i.test(focusKey);
 
   return (
     <div className="flex flex-col gap-3">
@@ -1008,36 +1029,52 @@ const KpiGrid: React.FC<{
         Si salvano da soli mentre digiti; il delta è rispetto al mese precedente.
       </p>
 
-      {/* Grafico misto: voci a scelta, barre/linea/puntini, ognuna con la sua scala */}
+      {/* Barra del mese: le schede mostrano il mese scelto */}
+      <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="inline-flex items-center gap-1">
+          <button onClick={() => setFocusIdx((i) => Math.max(0, i - 1))} disabled={focusIdx === 0} className="w-8 h-8 rounded-lg border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer disabled:opacity-30"><ChevronLeft className="w-4 h-4" /></button>
+          <span className="text-[15px] font-black text-[#161616] capitalize min-w-[150px] text-center">{ymLabel(focusYm)}</span>
+          <button onClick={() => setFocusIdx((i) => Math.min(11, i + 1))} disabled={focusIdx === 11} className="w-8 h-8 rounded-lg border border-[#e2e2e2] bg-white hover:bg-[#f5f5f3] flex items-center justify-center cursor-pointer disabled:opacity-30"><ChevronRight className="w-4 h-4" /></button>
+        </div>
+        <span className="text-[11.5px] text-[#767676] font-semibold">Tocca una scheda per vederla nel grafico · tocca un mese nel grafico per cambiare mese</span>
+      </div>
+
+      <KpiScorecards cards={cards} selected={focusKey} prevLabel={ymShort(prevYmOf(focusYm))} onSelect={setFocusKey} />
+
+      {/* Grafico principale della metrica scelta */}
       <div className="bg-white border border-[#e2e2e2] rounded-[20px] p-4 flex flex-col gap-3">
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676]">Andamento {year} · confronta le voci</p>
-          {sel.length < 3 && (
-            <select value="" onChange={(e) => { const [p, k] = e.target.value.split('|'); if (p && k) setSel((v) => [...v, { pf: p as MktKpiPlatform, key: k, mode: v.some((x) => x.mode === 'linea') ? 'puntini' : 'linea' }]); }} className="px-2.5 py-1.5 rounded-lg border border-[#e2e2e2] text-[12px] font-bold outline-none bg-white cursor-pointer">
-              <option value="">+ Aggiungi una voce da confrontare…</option>
+        <div className="flex items-start justify-between gap-3 flex-wrap">
+          <div>
+            <p className="text-[16px] font-black text-[#161616]">{metricLabel(pf, focusKey)} <span className="text-[#8f8f8f] font-bold">· {pfLabel(pf)} {year}</span></p>
+            <p className="text-[12px] text-[#6b6b6b] font-semibold mt-0.5">
+              {mainVals.length ? (
+                <>{stockLike ? 'Ultimo valore' : 'Totale anno'} <b className="text-[#161616]">{stockLike ? kfmt(mainVals[mainVals.length - 1]) : kfmt(totalYear)}</b> · media mensile <b className="text-[#161616]">{kfmt(Math.round((totalYear / mainVals.length) * 10) / 10)}</b> · mese migliore <b className="text-[#161616] capitalize">{ymShort(months[bestIdx])}</b></>
+              ) : 'Nessun dato inserito quest’anno.'}
+            </p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="pillbar inline-flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-full gap-[2px]">
+              {([['barre', 'Barre'], ['linea', 'Linea']] as const).map(([m, l]) => (
+                <button key={m} onClick={() => setChartType(m)} className={`text-[12px] font-bold px-3 py-1 rounded-full cursor-pointer border-none ${chartType === m ? 'bg-[#161616] text-white' : 'text-[#8a8a8a] bg-transparent hover:text-[#161616]'}`}>{l}</button>
+              ))}
+            </div>
+            {hasPrevYear && (
+              <label className="inline-flex items-center gap-1.5 text-[12px] font-bold text-[#555] cursor-pointer"><input type="checkbox" checked={showPrev} onChange={(e) => setShowPrev(e.target.checked)} className="w-3.5 h-3.5 accent-[#161616]" /> {year - 1}</label>
+            )}
+            <select value={compare ? `${compare.pf}|${compare.key}` : ''} onChange={(e) => { const [p, k] = e.target.value.split('|'); setCompare(p && k ? { pf: p as MktKpiPlatform, key: k } : null); }} className="px-2.5 py-1.5 rounded-lg border border-[#e2e2e2] text-[12px] font-bold outline-none bg-white cursor-pointer">
+              <option value="">Confronta con… (facoltativo)</option>
               {KPI_PLATFORMS.map((p) => (
                 <optgroup key={p.id} label={p.label}>
-                  {KPI_METRICS[p.id].filter((m) => !sel.some((x) => x.pf === p.id && x.key === m.key)).map((m) => <option key={m.key} value={`${p.id}|${m.key}`}>{m.label}</option>)}
+                  {KPI_METRICS[p.id].filter((m) => !(p.id === pf && m.key === focusKey)).map((m) => <option key={m.key} value={`${p.id}|${m.key}`}>{m.label}</option>)}
                 </optgroup>
               ))}
             </select>
-          )}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {sel.map((x, i) => (
-            <span key={`${x.pf}-${x.key}`} className="inline-flex items-center gap-1.5 pl-2.5 pr-1 py-1 rounded-full border border-[#e2e2e2] bg-[#fafaf8]">
-              <span className="w-2.5 h-2.5 rounded-full" style={{ background: SEL_COLORS[i % SEL_COLORS.length] }} />
-              <span className="text-[12px] font-bold text-[#161616]">{x.pf === pf ? '' : `${pfLabel(x.pf)} · `}{metricLabel(x.pf, x.key)}</span>
-              <select value={x.mode} onChange={(e) => setSel((v) => v.map((y, j) => (j === i ? { ...y, mode: e.target.value as KpiSeriesMode } : y)))} className="text-[11.5px] font-bold bg-white border border-[#e2e2e2] rounded-full px-1.5 py-0.5 outline-none cursor-pointer">
-                <option value="barre">Barre</option><option value="linea">Linea</option><option value="puntini">Puntini</option>
-              </select>
-              {sel.length > 1 && <button onClick={() => setSel((v) => v.filter((_, j) => j !== i))} className="w-5 h-5 rounded-full hover:bg-[#ececec] flex items-center justify-center text-[#767676] cursor-pointer bg-transparent border-none" title="Togli"><X className="w-3 h-3" /></button>}
-            </span>
-          ))}
-        </div>
-        <KpiChart series={series} labels={months.map(monthShort)} title={`${acc.name} · ${pfLabel(pf)} ${year}`} fileName={`KPI ${acc.name} ${year}`.replace(/[^\w\- ]+/g, '')} />
+        <KpiChart series={series} labels={months.map(monthShort)} title={`${acc.name} · ${pfLabel(pf)} · ${metricLabel(pf, focusKey)} ${year}`} fileName={`KPI ${acc.name} ${metricLabel(pf, focusKey)} ${year}`.replace(/[^\w\- ]+/g, '')} showAvg focus={focusIdx} onFocus={setFocusIdx} />
       </div>
 
+      <p className="text-[12px] font-extrabold uppercase tracking-wider text-[#767676] -mb-1">Dati mensili {canEdit ? '· inserimento' : ''}</p>
       {/* Tabella mensile editabile con delta */}
       <div className="bg-white border border-[#e2e2e2] rounded-[20px] overflow-x-auto">
         <table className="w-full text-left border-collapse min-w-[760px]">
