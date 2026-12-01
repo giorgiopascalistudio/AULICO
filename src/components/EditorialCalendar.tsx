@@ -670,8 +670,9 @@ const PostEditor: React.FC<{
           </label>
           <label className="flex flex-col gap-1"><span className={lbl}>Data</span>
             <input disabled={!canEdit} type="date" value={d.dateISO} onChange={(e) => set({ dateISO: e.target.value })} className={inp} /></label>
-          <label className="flex flex-col gap-1"><span className={lbl}>Ora</span>
-            <input disabled={!canEdit} type="time" value={d.time || ''} onChange={(e) => set({ time: e.target.value || null })} className={inp} /></label>
+          <label className="flex flex-col gap-1"><span className={lbl}>Ora di pubblicazione</span>
+            <input disabled={!canEdit} type="time" value={d.time || ''} onChange={(e) => set({ time: e.target.value || null })} className={`${inp} ${!d.time && canEdit ? '!border-amber-400' : ''}`} />
+            {!d.time && canEdit && <span className="text-[10.5px] font-bold text-amber-700">Mettila: così compare all'ora giusta nell'agenda del Marketing</span>}</label>
         </div>
         <div className="flex flex-col gap-1 mt-2.5">
           <span className={lbl}>Piattaforme <span className="normal-case font-semibold">{extraCount > 0 ? `· alla chiusura si crea una copia per ${extraCount === 1 ? "l'altra" : `le altre ${extraCount}`}` : '(anche più di una)'}</span></span>
