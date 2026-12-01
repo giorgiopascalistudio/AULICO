@@ -692,6 +692,15 @@ reporting/redditività, integrazioni esterne
   regola pubblicata via CLI). `src/maintenance.ts`: le costanti sono solo il FALLBACK finché il nodo non esiste;
   `effectiveMaintenance` + `isMaintenanceBlocked(m, email, uid, profile)`. Il proprietario (OWNER_EMAILS) entra sempre.
   La schermata di manutenzione ha sempre "Accesso riservato" → login completo (Google o email).
+  **Notifiche push vere (01/12)** — Web Push standard, niente FCM: `public/sw.js` (service worker, registrato al login
+  da `registerPushWorker`), `public/manifest.webmanifest` + icone (iPhone: solo da "Aggiungi a Home", iOS 16.4+),
+  `src/push.ts` (enable/disable/refresh, `sendPushTo`), `PushToggle` nel profilo staff (modale "Il mio profilo") e
+  nel profilo cliente. Iscrizioni in **`pushSubs/<uid>/<id>`** (read ogni autenticato: senza chiave privata
+  VAPID non servono a nulla; write proprio uid, delete chiunque). `writeNode` in firebase.ts: ogni scrittura
+  nuova su `notifications/<uid>/<id>` lancia anche la push (client legge pushSubs del destinatario → Worker
+  `kind:'push'` → `cloudflare-worker/webpush.js`, cifratura aes128gcm + VAPID ES256 solo WebCrypto). Il cron
+  (automation/cron.mjs) usa lo stesso webpush.js. Chiave pubblica VAPID in push.ts/cron.mjs/wrangler.toml;
+  privata SOLO nei secret `VAPID_PRIVATE_JWK` (Worker + GitHub). Il SW non mostra la notifica se Aulico è in primo piano.
   Classi `.btn/.qi/.qlbl` ora globali in index.css (@layer components); campi :disabled grigi. Barra Strategico
   senza PRIMARY_SECTIONS (un solo elenco), etichette "Area Commerciale/Direzione", niente "&".
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
