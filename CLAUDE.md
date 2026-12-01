@@ -667,6 +667,17 @@ reporting/redditività, integrazioni esterne
   Chat) → Produzione (Calendario, Workflow, Campagne, Date importanti + messaggi ricorrenze, Archivio, Blog e
   newsletter, Eventi e gadget, Recensioni) → Analisi (KPI, Spese) → Report. Tolti la scheda "Altro" e lo strumento
   Foto cantieri (le foto restano in Archivio → Dai cantieri); AltroTab ora ha la prop `only`.
+  Poi: Programmazione+Produzione unite in **Produzione**. Fuori dai gruppi, sulla riga del nome cliente: **Rubrica**
+  (`MktRubrica.tsx`, nodo **`mktClientContacts/<acc>/<id>`**: i clienti del cliente con consenso email/WhatsApp,
+  etichette, compleanno, import Excel/CSV con scelta esplicita sul consenso, export) — newsletter/ricorrenze/
+  recensioni dei CLIENTI TERZI usano SOLO questa rubrica (filtro per etichetta); per le società anche quella di
+  Aulico — e **Notifiche** (`MktNotifiche.tsx`, calcolate: chat, archivio, foto cantiere, risposte cliente, avvio/
+  fine campagne, date, post del giorno/da approvare; letto fino a in `users/<uid>/mktSeen/<acc>`, pallino rosso
+  anche sulle card dell'Area). **Report PowerPoint salvati in Archivio › Report**: file in **`mktFiles/<id>`**
+  (scaricato solo a richiesta, asset con `fileRef`). **Contenuti sponsorizzati**: `EditorialPost.sponsor` (obiettivo,
+  budget, fine, pubblico, CTA, link) → in pubblicazione l'effetto in MarketingHub crea/aggiorna la campagna
+  `spons-<post>` e la spesa `spons-<post>` (spentRegistered = totale, niente doppioni). Regole `mktClientContacts`
+  e `mktFiles` pubblicate via CLI.
   Il calendario NON è più una voce a sé in Strategico: vive dentro il workspace account del Centro
   Marketing; nelle società operative resta `mkt-calendario` ma in **sola lettura** (consultazione).
   ⚠️ **Centro Marketing (§22-septies)** — la sezione Marketing di Strategico è stata RISTRUTTURATA

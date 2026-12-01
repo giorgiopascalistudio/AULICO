@@ -28,7 +28,7 @@ import type {
   MktAccount, MktKpiEntry, MktKpiPlatform, MktExpense, MktMonthlyReport,
   EditorialPost, EditorialPhase, SocMktItem, Quote, TrashItem,
   MktContact, MktCantierePhoto, MktOutreach, MktOutreachKind, MktOutreachRecipient,
-  ClientRecord, Project, PriceItem, QuoteClientChoice, MktAsset, MktChatMessage, MktClientContact,
+  ClientRecord, Project, PriceItem, QuoteClientChoice, MktAsset, MktChatMessage, MktClientContact, MktPaidCampaign,
 } from '../types';
 import MktPreventivi from './MktPreventivi';
 import { DateTab, upcomingDates, daysUntil } from './MktCampagneDate';
@@ -211,8 +211,64 @@ const WS_GROUPS: { id: string; label: string; tabs: WsTab[] }[] = [
 const groupOf = (t: WsTab) => WS_GROUPS.find((g) => g.tabs.includes(t)) || null;
 
 // ============================================================================
+/** Totale della sponsorizzata di un post (giornaliero × giorni oppure totale). */
+const sponsorTotal = (p: EditorialPost) => {
+  const sp = p.sponsor; if (!sp) return 0;
+  if (sp.budgetType === 'totale') return sp.budget || 0;
+  const days = sp.end ? Math.max(1, Math.round((new Date(`${sp.end}T12:00:00`).getTime() - new Date(`${p.dateISO}T12:00:00`).getTime()) / 86400000) + 1) : 1;
+  return (sp.budget || 0) * days;
+};
+
 export const MarketingHub: React.FC<Props> = (props) => {
   const { accounts, posts, color = '#b45309', canEdit = false } = props;
+  // Contenuti SPONSORIZZATI in pubblicazione → campagna "spons-<post>" nell'account + spesa "spons-<post>".
+  const sponsSig = React.useRef<Record<string, string>>({});
+  React.useEffect(() => {
+    if (!canEdit || !props.onSaveAccount) return;
+    const perAcc: Record<string, { acc: MktAccount; camps: MktPaidCampaign[] }> = {};
+    posts.forEach((p) => {
+      const sp = p.sponsor;
+      if (!sp?.enabled || !(p.status === 'pubblicato' || p.workflow?.pubblicazione)) return;
+      const acc = accounts.find((a) => a.id === p.channel || a.name === p.channel);
+      if (!acc) return;
+      const cid = `spons-${p.id}`;
+      const old = (acc.campaigns || []).find((c) => c.id === cid);
+      const tot = Math.round(sponsorTotal(p) * 100) / 100;
+      const media = (p.media || []).map((m) => ({ url: m.url, name: m.name || undefined }));
+      const base: MktPaidCampaign = {
+        ...(old || {}),
+        id: cid, name: `Sponsorizzata · ${p.topic || p.caption?.slice(0, 40) || 'post'}`, platform: p.platform || 'Meta (Instagram + Facebook)',
+        goal: sp.goal || 'Interazioni', status: old && old.status !== 'bozza' ? old.status : 'attiva',
+        start: p.dateISO, startTime: p.time || '09:00', end: sp.end || p.dateISO, endTime: '23:59',
+        budgetType: sp.budgetType || 'giornaliero', budget: sp.budget ?? null,
+        audience: { ...(old?.audience || {}), location: sp.location || '', ageMin: sp.ageMin ?? null, ageMax: sp.ageMax ?? null, interests: sp.interests || '' },
+        ads: [{ id: `ad-${p.id}`, name: 'Contenuto del calendario', format: (p.media || []).some((m) => m.type === 'video') ? 'video' : (p.media || []).length > 1 ? 'carosello' : 'immagine', media, primaryText: [p.caption, p.hashtags].filter(Boolean).join('\n\n'), headline: p.topic || '', cta: sp.cta || 'Scopri di più', url: sp.url || '' }],
+        spent: old?.spent ?? tot, spentRegistered: tot,
+        clientApprovedAt: old?.clientApprovedAt ?? (p.updatedAt || Date.now()),
+        notes: old?.notes ?? 'Creata dal calendario editoriale (contenuto sponsorizzato).',
+        createdAt: old?.createdAt || Date.now(),
+      };
+      const sig = JSON.stringify({ ...base, spent: 0, updatedAt: 0 });
+      // spesa collegata (mese del post)
+      const eid = `spons-${p.id}`;
+      const oldE = (props.expenses || []).find((e) => e.id === eid);
+      if (props.onSaveExpense && tot > 0 && (!oldE || Math.abs((oldE.amount || 0) - tot) > 0.009 || oldE.accountId !== acc.id)) {
+        if (sponsSig.current[`e-${eid}`] !== String(tot)) {
+          sponsSig.current[`e-${eid}`] = String(tot);
+          props.onSaveExpense({ id: eid, accountId: acc.id, date: `${p.dateISO.slice(0, 7)}-01`, category: 'sponsorizzata', description: `Sponsorizzata: ${p.topic || 'contenuto'}${p.platform ? ` · ${p.platform}` : ''}`, amount: tot, createdAt: oldE?.createdAt || Date.now() });
+        }
+      }
+      const oldSig = old ? JSON.stringify({ ...old, spent: 0, updatedAt: 0 }) : '';
+      if (old && oldSig === sig) return;
+      if (sponsSig.current[cid] === sig) return;
+      sponsSig.current[cid] = sig;
+      const entry = perAcc[acc.id] || { acc, camps: [...(acc.campaigns || [])] };
+      const i = entry.camps.findIndex((c) => c.id === cid);
+      if (i >= 0) entry.camps[i] = { ...base, updatedAt: Date.now() }; else entry.camps.push({ ...base, updatedAt: Date.now() });
+      perAcc[acc.id] = entry;
+    });
+    Object.values(perAcc).forEach(({ acc, camps }) => props.onSaveAccount!({ ...acc, campaigns: camps }));
+  }, [posts, accounts, props.expenses, canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
   const [activeId, setActiveId] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState<WsTab>('panoramica');
   const [showCestino, setShowCestino] = React.useState(false);

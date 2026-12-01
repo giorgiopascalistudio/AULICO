@@ -518,7 +518,7 @@ const PostChip: React.FC<{
           <div className="w-9 h-9 shrink-0 bg-[#f5f5f3] flex items-center justify-center text-[#9a9a9a]"><Video className="w-4 h-4" /></div>
         ) : null}
         <div className="min-w-0 flex-1 px-1.5 py-1">
-          <b className="block text-[11.5px] leading-tight text-[#161616] truncate">{post.topic || post.caption || 'Senza titolo'}</b>
+          <b className="block text-[11.5px] leading-tight text-[#161616] truncate">{post.sponsor?.enabled && <span title="Sponsorizzato" className="inline-block mr-1 px-1 rounded bg-[#161616] text-white text-[9px]">€</span>}{post.topic || post.caption || 'Senza titolo'}</b>
           <span className="block text-[10px] text-[#767676] truncate">
             {channel && <span className="inline-flex items-center gap-0.5 mr-1"><span className="w-1.5 h-1.5 rounded-full inline-block" style={{ background: channel.color || '#8a8a8a' }} />{channel.label}</span>}
             {[post.platform, post.time].filter(Boolean).join(' · ') || st.label}
@@ -673,6 +673,47 @@ const PostEditor: React.FC<{
                 className={`px-2.5 py-1 rounded-lg text-[12px] font-bold border cursor-pointer disabled:cursor-default ${platforms.includes(p) ? 'bg-[#161616] text-white border-[#161616]' : 'bg-white text-[#555] border-[#e2e2e2]'}`}>{p}</button>
             ))}
           </div>
+        </div>
+
+        {/* SPONSORIZZATA */}
+        <div className="mt-3 rounded-[14px] border border-[#e6e6e6] p-3">
+          <label className="inline-flex items-center gap-2 cursor-pointer">
+            <input type="checkbox" disabled={!canEdit} checked={!!d.sponsor?.enabled} onChange={(e) => set({ sponsor: e.target.checked ? { budgetType: 'giornaliero', goal: 'Interazioni', cta: 'Scopri di più', ageMin: 25, ageMax: 65, ...(d.sponsor || {}), enabled: true } : { ...(d.sponsor || {}), enabled: false } })} className="w-4 h-4 accent-[#161616]" />
+            <span className="text-[13px] font-bold text-[#161616]">Contenuto sponsorizzato</span>
+            <span className="text-[11.5px] text-[#8f8f8f]">· in pubblicazione compare in Campagne e in Spese</span>
+          </label>
+          {d.sponsor?.enabled && (() => {
+            const sp = d.sponsor;
+            const setSp = (p: Partial<NonNullable<EditorialPost['sponsor']>>) => set({ sponsor: { ...sp, ...p, enabled: true } });
+            const nn = (v: string) => (v === '' ? null : Number(v.replace(',', '.')) || 0);
+            const days = sp.end && d.dateISO ? Math.max(1, Math.round((new Date(`${sp.end}T12:00:00`).getTime() - new Date(`${d.dateISO}T12:00:00`).getTime()) / 86400000) + 1) : null;
+            const tot = sp.budgetType === 'totale' ? sp.budget || 0 : days ? (sp.budget || 0) * days : null;
+            return (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3">
+                <label className="flex flex-col gap-1 col-span-2"><span className={lbl}>Obiettivo</span>
+                  <select disabled={!canEdit} value={sp.goal || ''} onChange={(e) => setSp({ goal: e.target.value })} className={inp}>{['Notorietà', 'Traffico al sito', 'Interazioni', 'Messaggi', 'Lead / contatti', 'Vendite'].map((g) => <option key={g}>{g}</option>)}</select></label>
+                <label className="flex flex-col gap-1"><span className={lbl}>Budget</span>
+                  <select disabled={!canEdit} value={sp.budgetType || 'giornaliero'} onChange={(e) => setSp({ budgetType: e.target.value as 'giornaliero' | 'totale' })} className={inp}><option value="giornaliero">al giorno</option><option value="totale">totale</option></select></label>
+                <label className="flex flex-col gap-1"><span className={lbl}>Importo €</span>
+                  <input disabled={!canEdit} inputMode="decimal" value={sp.budget ?? ''} onChange={(e) => setSp({ budget: nn(e.target.value) })} className={inp} /></label>
+                <label className="flex flex-col gap-1"><span className={lbl}>Fine sponsorizzata</span>
+                  <input disabled={!canEdit} type="date" value={sp.end || ''} onChange={(e) => setSp({ end: e.target.value || null })} className={inp} /></label>
+                <div className="flex flex-col gap-1 justify-end"><span className="text-[12px] font-bold text-[#161616] pb-2">{tot != null ? `Totale ${tot.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}${days && sp.budgetType !== 'totale' ? ` · ${days} gg` : ''}` : 'Metti la data di fine'}</span></div>
+                <label className="flex flex-col gap-1 col-span-2"><span className={lbl}>Zona</span>
+                  <input disabled={!canEdit} value={sp.location || ''} onChange={(e) => setSp({ location: e.target.value || null })} placeholder="Es. Lecce + 20 km" className={inp} /></label>
+                <label className="flex flex-col gap-1"><span className={lbl}>Età da</span>
+                  <input disabled={!canEdit} inputMode="numeric" value={sp.ageMin ?? ''} onChange={(e) => setSp({ ageMin: nn(e.target.value) })} className={inp} /></label>
+                <label className="flex flex-col gap-1"><span className={lbl}>Età a</span>
+                  <input disabled={!canEdit} inputMode="numeric" value={sp.ageMax ?? ''} onChange={(e) => setSp({ ageMax: nn(e.target.value) })} className={inp} /></label>
+                <label className="flex flex-col gap-1 col-span-2 sm:col-span-4"><span className={lbl}>Interessi</span>
+                  <input disabled={!canEdit} value={sp.interests || ''} onChange={(e) => setSp({ interests: e.target.value || null })} placeholder="Es. cucina, vino, viaggi in Puglia" className={inp} /></label>
+                <label className="flex flex-col gap-1 col-span-2"><span className={lbl}>Pulsante</span>
+                  <select disabled={!canEdit} value={sp.cta || ''} onChange={(e) => setSp({ cta: e.target.value })} className={inp}>{['Scopri di più', 'Prenota ora', 'Contattaci', 'Invia messaggio', 'Chiama ora', 'Acquista ora', 'Guarda il menu'].map((c) => <option key={c}>{c}</option>)}</select></label>
+                <label className="flex flex-col gap-1 col-span-2"><span className={lbl}>Link</span>
+                  <input disabled={!canEdit} value={sp.url || ''} onChange={(e) => setSp({ url: e.target.value || null })} placeholder="https://…" className={inp} /></label>
+              </div>
+            );
+          })()}
         </div>
 
         {/* MEDIA — anteprima pubblicazione */}

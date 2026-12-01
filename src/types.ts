@@ -1290,6 +1290,8 @@ export interface EditorialPost {
   notes?: string | null;
   status: EditorialStatus;
   workflow?: Partial<Record<EditorialPhase, boolean>> | null; // pallini rosso/verde delle 9 fasi
+  /** Contenuto SPONSORIZZATO: in pubblicazione diventa una campagna (`spons-<id>`) e una spesa. */
+  sponsor?: EditorialSponsor | null;
   media?: EditorialMedia[];    // >1 = carosello
   createdAt: number;
   updatedAt?: number;
@@ -1450,6 +1452,20 @@ export interface MktContact {
   consentNewsletter?: boolean;           // iscritto newsletter (nodo newsletter/<uid> o consents.newsletter)
 }
 
+/** Strumenti della sponsorizzata di un contenuto del calendario. */
+export interface EditorialSponsor {
+  enabled: boolean;
+  goal?: string | null;
+  budgetType?: 'giornaliero' | 'totale';
+  budget?: number | null;
+  end?: string | null;
+  location?: string | null;
+  ageMin?: number | null;
+  ageMax?: number | null;
+  interests?: string | null;
+  cta?: string | null;
+  url?: string | null;
+}
 /** Contatto della RUBRICA DI UN ACCOUNT (i clienti del cliente): nodo `mktClientContacts/<accountId>/<id>`. */
 export interface MktClientContact {
   id: string;
