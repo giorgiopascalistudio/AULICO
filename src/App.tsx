@@ -7970,9 +7970,36 @@ export default function App() {
       <RunningTimerPill entry={myRunning} onStop={handleStopTimer} />
 
       <Modal
-        title={editTaskId ? 'Modifica impegno' : editApptId ? 'Modifica appuntamento' : 'Nuovo impegno'}
+        title={editTaskId ? 'Modifica impegno' : editApptId ? 'Modifica appuntamento' : apptOpen ? 'Nuovo appuntamento' : 'Nuovo impegno'}
         isOpen={taskEditorOpen || apptOpen}
         onClose={() => { setTaskEditorOpen(false); setApptOpen(false); setEditApptId(null); }}
+        wide
+        footer={apptOpen ? (
+          <>
+            {editApptId && (
+              <button
+                onClick={() => { const id = editApptId; setApptOpen(false); setEditApptId(null); handleDeleteAppointment(id); }}
+                className="mr-auto py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 font-bold text-[13px] cursor-pointer"
+              >
+                Rimuovi
+              </button>
+            )}
+            <button onClick={handleSubmitAppointment} className="py-2.5 px-6 rounded-xl bg-[#1b1b1b] hover:bg-black text-white font-bold text-[13px] cursor-pointer border-none">
+              {editApptId ? 'Salva modifiche' : 'Crea appuntamento'}
+            </button>
+          </>
+        ) : (
+          <>
+            {editTaskId && (
+              <button onClick={handleDeleteTask} className="mr-auto py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 font-bold text-[13px] cursor-pointer">
+                Rimuovi
+              </button>
+            )}
+            <button onClick={handleSaveTask} className="py-2.5 px-6 rounded-xl bg-[#1b1b1b] hover:bg-black text-white font-bold text-[13px] cursor-pointer border-none">
+              {editTaskId ? 'Salva modifiche' : 'Crea impegno'}
+            </button>
+          </>
+        )}
       >
         {!editTaskId && !editApptId && (
           <div className="pillbar flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-2xl gap-[2px] mb-4">
@@ -7991,7 +8018,9 @@ export default function App() {
           </div>
         )}
         {apptOpen ? (
-        <div className="flex flex-col gap-3 text-left">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-left">
+          {/* Cosa e quando */}
+          <div className="flex flex-col gap-3 min-w-0">
           <label className="flex flex-col gap-1.5">
             <span className="text-[12px] font-bold uppercase tracking-wider text-[#6b6b6b]">Titolo *</span>
             <input value={apptTitle} onChange={(e) => setApptTitle(e.target.value)} className="input border border-[#e2e2e2] rounded-xl h-10 px-3 text-[14px]" placeholder="Sopralluogo, riunione…" />
@@ -8083,6 +8112,9 @@ export default function App() {
             </div>
           )}
 
+          </div>
+          {/* Chi e note */}
+          <div className="flex flex-col gap-3 min-w-0">
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-bold uppercase tracking-wider text-[#6b6b6b]">Con</span>
             {/* chips dei selezionati */}
@@ -8151,22 +8183,12 @@ export default function App() {
             Personale (solo io) — impegno privato, non condiviso in agenda
           </label>
 
-          <div className="flex justify-between gap-2 mt-1">
-            {editApptId && (
-              <button
-                onClick={() => { const id = editApptId; setApptOpen(false); setEditApptId(null); handleDeleteAppointment(id); }}
-                className="py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 font-bold text-[13px] cursor-pointer"
-              >
-                Rimuovi
-              </button>
-            )}
-            <button onClick={handleSubmitAppointment} className="flex-1 py-2.5 rounded-xl bg-[#1b1b1b] hover:bg-black text-white font-bold text-[13px] cursor-pointer border-none">
-              {editApptId ? 'Salva modifiche' : 'Crea appuntamento'}
-            </button>
           </div>
         </div>
         ) : (
-        <div className="flex flex-col gap-3 text-left">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-left">
+          {/* Cosa e quando */}
+          <div className="flex flex-col gap-3 min-w-0">
           <label className="flex flex-col gap-1.5">
             <span className="text-[12px] font-bold uppercase tracking-wider text-[#6b6b6b]">Titolo *</span>
             <input
@@ -8298,6 +8320,9 @@ export default function App() {
             </select>
           </label>
 
+          </div>
+          {/* Chi, pratica e note */}
+          <div className="flex flex-col gap-3 min-w-0">
           <label className="flex items-center gap-2 cursor-pointer text-[13.5px] font-semibold text-[#333]">
             <input type="checkbox" checked={tPrivate} onChange={(e) => setTPrivate(e.target.checked)} className="w-4 h-4 accent-[#161616]" />
             Personale (solo io) — non compare nell'agenda condivisa della squadra
@@ -8374,15 +8399,6 @@ export default function App() {
             />
           </label>
 
-          <div className="flex justify-between gap-2 mt-1">
-            {editTaskId && (
-              <button onClick={handleDeleteTask} className="py-2.5 px-4 rounded-xl bg-red-50 hover:bg-red-100 border border-red-200 text-red-800 font-bold text-[13px] cursor-pointer">
-                Rimuovi
-              </button>
-            )}
-            <button onClick={handleSaveTask} className="flex-1 py-2.5 rounded-xl bg-[#1b1b1b] hover:bg-black text-white font-bold text-[13px] cursor-pointer border-none">
-              {editTaskId ? 'Salva modifiche' : 'Crea impegno'}
-            </button>
           </div>
         </div>
         )}

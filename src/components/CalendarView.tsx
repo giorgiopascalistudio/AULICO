@@ -815,7 +815,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             <div className="text-center py-[72px] px-5 text-[#8a8a8a] bg-gray-50/20 border border-dashed border-gray-200 rounded-3xl">
               <CalendarIcon className="w-12 h-12 opacity-30 mx-auto mb-3 text-gray-400" />
               <b className="block text-[#161616] text-[15.5px] font-bold mb-1">Giornata libera</b>
-              <p className="text-[13px] text-gray-400 max-w-[340px] mx-auto leading-relaxed">Nessun impegno per questo giorno. Usa il bottone "Nuovo impegno" in alto per aggiungerne uno.</p>
+              <p className="text-[13px] text-gray-400 max-w-[340px] mx-auto leading-relaxed">Nessun impegno per questo giorno. Usa il pulsante "Impegno o appuntamento" in alto per aggiungerne uno.</p>
             </div>
           )}
         </div>
