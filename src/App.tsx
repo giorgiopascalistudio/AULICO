@@ -1530,8 +1530,9 @@ export default function App() {
    * `presetSoc`: società di riferimento preimpostata — dall'agenda di una società, così
    * la voce creata resta visibile nell'agenda in cui la si sta creando (che è filtrata).
    */
-  const openNewTaskEditor = (presetDate?: string, presetTitle?: string, presetSoc?: string) => {
+  const openNewTaskEditor = (presetDate?: string, presetTitle?: string, presetSoc?: string, presetSez?: string) => {
     setEditTaskId(null);
+    setEntrySez(presetSez || '');
     setTTitle(presetTitle || '');
     setTDateInput(presetDate || todayISO());
     setTTimeInput('');
@@ -1550,7 +1551,8 @@ export default function App() {
     setEditApptId(null);
     setTaskEditorOpen(true);
   };
-  const handleOpenNewAppointment = (presetDate?: string, presetSoc?: string) => {
+  const handleOpenNewAppointment = (presetDate?: string, presetSoc?: string, presetSez?: string) => {
+    setEntrySez(presetSez || '');
     setApptDate(presetDate || todayISO());
     setApptTitle('');
     setApptTime('');
@@ -1581,11 +1583,11 @@ export default function App() {
       const title = tTitle;
       const date = tDateInput;
       const soc = tSoc;
-      handleOpenNewAppointment(date || undefined, soc || undefined);
+      handleOpenNewAppointment(date || undefined, soc || undefined, entrySez || undefined);
       if (title.trim()) setApptTitle(title);
     } else {
       if (!apptOpen) return;
-      openNewTaskEditor(apptDate || undefined, apptTitle.trim() || undefined, apptSoc || undefined);
+      openNewTaskEditor(apptDate || undefined, apptTitle.trim() || undefined, apptSoc || undefined, entrySez || undefined);
     }
   };
   /** Prefill del form appuntamento per la modifica (matita nella vista giorno dell'agenda). */
@@ -1603,6 +1605,7 @@ export default function App() {
     setApptEndTime(a.endTime || '');
     setApptArea(a.area || '');
     setApptSoc(a.societa || '');
+    setEntrySez((a as any).sezione || '');
     setApptRepeat(a.recurrence?.freq || 'none');
     setApptRepeatEvery(a.recurrence?.interval || 1);
     setApptRepeatUntil(a.recurrence?.until || '');
@@ -1661,6 +1664,7 @@ export default function App() {
       endTime,
       area: apptArea || null,
       societa: apptSoc || null,
+      sezione: entrySez || null,
       priority: apptPrio || null,
       recurrence,
       exceptions: prev?.exceptions,
@@ -2954,7 +2958,9 @@ export default function App() {
   const [tDateInput, setTDateInput] = useState('');
   const [tTimeInput, setTTimeInput] = useState('');
   const [tEndInput, setTEndInput] = useState('');   // ora di fine opzionale (blocco proporzionale in agenda)
-  const [tSoc, setTSoc] = useState('');             // società di riferimento → colore del blocco in agenda
+  const [tSoc, setTSoc] = useState('');
+  // Sezione della nuova voce (es. 'marketing'): impostata quando si crea dall'agenda di una sezione.
+  const [entrySez, setEntrySez] = useState('');             // società di riferimento → colore del blocco in agenda
   const [tFreq, setTFreq] = useState<'once' | 'daily' | 'weekly' | 'monthly'>('once');
   const [tPrio, setTPrio] = useState<'urgente' | 'alta' | 'media' | 'bassa'>('media');
   const [tTipo, setTTipo] = useState('');
@@ -3207,6 +3213,7 @@ export default function App() {
     setTTimeInput(t.time || '');
     setTEndInput(t.endTime || '');
     setTSoc(t.societa || '');
+    setEntrySez((t as any).sezione || '');
     setTFreq(t.frequency);
     setTPrio(t.priority);
     setTTipo(t.tipo || '');
@@ -3256,6 +3263,7 @@ export default function App() {
           priority: tPrio,
           tipo: tTipo.trim() || null,
           societa: tSoc || null,
+          sezione: entrySez || null,
           activityId: tActivityId || null,
           private: tPrivate,
           assignee: tAssignees[0] || null,
@@ -3278,6 +3286,7 @@ export default function App() {
           priority: tPrio,
           tipo: tTipo.trim() || null,
           societa: tSoc || null,
+          sezione: entrySez || null,
           activityId: tActivityId || null,
           private: tPrivate,
           assignee: tAssignees[0] || null,
@@ -6124,7 +6133,7 @@ export default function App() {
 
   const renderView = () => {
     /** Agenda: personale (socScope null = tutte le società) o di una società (solo le sue voci). */
-    const agendaFor = (socScope: string | null) => {
+    const agendaFor = (socScope: string | null, sezione?: string, extraAppts?: Appointment[]) => {
         const myUidC = currentUser.uid;
         const mineTask = (t: any) => t.assignee === myUidC || (t.assignees || []).includes(myUidC) || t.createdBy === myUidC || t.owner === myUidC;
         const mineAppt = (a: any) => (a.participants ? !!a.participants[myUidC] : a.ownerUid === myUidC);
@@ -6133,15 +6142,15 @@ export default function App() {
            Società della voce: campo esplicito, o dedotta dalla divisione della pratica collegata. */
 
         const projDiv = (pid?: string | null) => (pid ? ((projects[pid]?.division as string) || null) : null);
-        const taskInSoc = (t: Task) => !socScope || (t.societa || projDiv(t.projectId)) === socScope;
-        const apptInSoc = (a: Appointment) => !socScope || a.societa === socScope;
+        const taskInSoc = (t: Task) => (!socScope || (t.societa || projDiv(t.projectId)) === socScope) && (!sezione || (t as any).sezione === sezione);
+        const apptInSoc = (a: Appointment) => (!socScope || a.societa === socScope) && (!sezione || (a as any).sezione === sezione);
         return (
         <CalendarView
           /* Agenda personale: società-wide (voci condivise) + le proprie voci private */
           tasks={Object.values(tasks).filter((t) => (t.private ? mineTask(t) : true)).filter(taskInSoc)}
           /* projects: alimenta i task di fascicolo (projTasksOn) e il nome-pratica → va filtrato con lo stesso criterio */
           projects={Object.values(projects).filter((p) => !socScope || (p.division as string) === socScope)}
-          appointments={Object.values(appointments).filter((a) => (a.private ? mineAppt(a) : true)).filter(apptInSoc)}
+          appointments={[...Object.values(appointments).filter((a) => (a.private ? mineAppt(a) : true)).filter(apptInSoc), ...(extraAppts || [])]}
           calView={calView}
           calDate={calDate}
           onSetCalView={setCalView}
@@ -6154,7 +6163,7 @@ export default function App() {
           onDeleteAppointment={handleDeleteAppointment}
           /* Dall'agenda di una società la nuova voce nasce già di quella società (altrimenti
              sparirebbe subito dall'agenda in cui la si sta creando). */
-          onNewTask={(pDate) => openNewTaskEditor(pDate, undefined, socScope || undefined)}
+          onNewTask={(pDate) => openNewTaskEditor(pDate, undefined, socScope || undefined, sezione)}
           myUid={currentUser.uid}
           myName={currentUser.name}
           teamLeave={Object.values(teamLeave)}
@@ -7429,6 +7438,9 @@ export default function App() {
         }
         // Il portale "Marketing" di Strategico: agenda della settimana + visione d'insieme dei clienti.
         if (activeSection === 'marketing' && activeSocieta === 'strategico') {
+          // Pubblicazioni del calendario editoriale come voci di SOLA LETTURA (niente testi né foto: quelli stanno nel calendario).
+          const accName = (ch: string) => mktAccounts[ch]?.name || (SOCIETA_LABEL as any)[ch] || Object.values(mktAccounts).find((x) => x.name === ch)?.name || ch;
+          const pubAppts = Object.values(editorialPosts).filter((p) => p && p.dateISO).map((p) => ({ id: 'pub-' + p.id, title: (p.status === 'pubblicato' ? 'Pubblicato' : 'Pubblicazione') + ' · ' + accName(p.channel) + (p.platform ? ' · ' + p.platform : ''), date: p.dateISO, time: p.time || null, endTime: null, societa: 'strategico', sezione: 'marketing', status: 'confermato', participants: {}, participantNames: {}, ownerUid: '', createdAt: 0 } as any as Appointment));
           const socAcc: MktAccount[] = (['strategico', 'studio', 'materico', 'unico', 'fantastico'] as const).map((s) => ({
             id: s, kind: 'societa' as const, name: (SOCIETA_LABEL as any)[s] || s, active: true, liberatoria: true, createdAt: 0,
             ...(mktAccounts[s] ? { ...mktAccounts[s], id: s, kind: 'societa' as const, name: (SOCIETA_LABEL as any)[s] || s } : {}),
@@ -7441,7 +7453,7 @@ export default function App() {
                 expenses={Object.values(mktExpenses)}
                 quotes={Object.values(quotes).filter((q: any) => q.division === 'strategico') as any}
                 onOpen={(h) => { window.location.hash = h; }}
-                agenda={agendaFor('strategico')}
+                agenda={agendaFor('strategico', 'marketing', pubAppts)}
               />
             </React.Suspense>
           );
@@ -8017,6 +8029,13 @@ export default function App() {
             })}
           </div>
         )}
+        {entrySez && (
+          <div className="mb-3 flex items-center gap-2 text-[12px] font-semibold text-[#555]">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#f1f1f1] text-[#161616] font-bold">Sezione: {entrySez === 'marketing' ? 'Marketing' : entrySez}</span>
+            <span>compare nell'agenda di questa sezione</span>
+            <button onClick={() => setEntrySez('')} className="ml-auto text-[11.5px] font-bold text-[#767676] underline bg-transparent border-none cursor-pointer">togli</button>
+          </div>
+        )}
         {apptOpen ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-3 text-left">
           {/* Cosa e quando */}
@@ -8178,10 +8197,12 @@ export default function App() {
             <textarea value={apptNote} onChange={(e) => setApptNote(e.target.value)} rows={2} className="input border border-[#e2e2e2] rounded-xl p-3 text-[14px] resize-none" />
           </label>
 
+          {(activeSocieta as string) === 'holding' && (
           <label className="flex items-center gap-2 cursor-pointer text-[13.5px] font-semibold text-[#333]">
             <input type="checkbox" checked={apptPrivate} onChange={(e) => setApptPrivate(e.target.checked)} className="w-4 h-4 accent-[#161616]" />
             Personale (solo io) — impegno privato, non condiviso in agenda
           </label>
+          )}
 
           </div>
         </div>
@@ -8323,10 +8344,12 @@ export default function App() {
           </div>
           {/* Chi, pratica e note */}
           <div className="flex flex-col gap-3 min-w-0">
+          {(activeSocieta as string) === 'holding' && (
           <label className="flex items-center gap-2 cursor-pointer text-[13.5px] font-semibold text-[#333]">
             <input type="checkbox" checked={tPrivate} onChange={(e) => setTPrivate(e.target.checked)} className="w-4 h-4 accent-[#161616]" />
             Personale (solo io) — non compare nell'agenda condivisa della squadra
           </label>
+          )}
 
           <div className="flex flex-col gap-1.5">
             <span className="text-[12px] font-bold uppercase tracking-wider text-[#6b6b6b]">Assegna a (anche più persone)</span>

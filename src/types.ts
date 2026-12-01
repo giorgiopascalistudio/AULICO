@@ -186,6 +186,8 @@ export interface Task {
   priority: 'urgente' | 'alta' | 'media' | 'bassa';
   tipo?: string | null;          // tipologia attività (rilievo, progetto 3D, computo…)
   societa?: string | null;       // slug società → COLORE del blocco in agenda (fallback: division della pratica collegata)
+  /** Sezione della società (es. 'marketing'): l'agenda di quella sezione mostra solo le sue voci. */
+  sezione?: string | null;
   activityId?: string | null;    // attività del catalogo punti (auto-punteggio al completamento)
   private?: boolean;             // personale: visibile solo al creatore/assegnatario (non in agenda società)
   assignee?: string | null;      // primo assegnatario (compat: filtri/regole esistenti)
@@ -578,6 +580,8 @@ export interface Appointment {
   endTime?: string | null;                                                 // ora di fine → blocco proporzionale in agenda
   area?: 'personale' | 'familiare' | 'sociale' | 'professionale' | null;   // Area del Vivere (metadato; il colore blocco ora è la società)
   societa?: string | null;                                                 // slug società → COLORE del blocco in agenda
+  /** Sezione della società (es. 'marketing'): l'agenda di quella sezione mostra solo le sue voci. */
+  sezione?: string | null;
   priority?: 'urgente' | 'alta' | 'media' | 'bassa' | null;                // urgenza → PALLINO in agenda
   recurrence?: ApptRecurrence | null;                                      // ricorrenza (giorn./sett./mens.)
   exceptions?: Record<string, boolean>;                                    // occorrenze saltate/eliminate (yyyy-mm-dd)

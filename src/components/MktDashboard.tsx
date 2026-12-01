@@ -44,40 +44,47 @@ export const MktDashboard: React.FC<{
   const monthSpend = expenses.filter((e) => (e.date || '').slice(0, 7) === ym).reduce((s, e) => s + (e.amount || 0), 0);
   const noPlan = accounts.filter((a) => a.active !== false && !posts.some((p) => (p.channel === a.id || p.channel === a.name) && p.dateISO >= today && p.status !== 'pubblicato'));
 
-  const cards: { l: string; v: string; sub?: string; icon: React.ComponentType<{ className?: string }>; warn?: boolean }[] = [
+  const cards: { l: string; v: string; sub: string; icon: React.ComponentType<{ className?: string }>; warn?: boolean }[] = [
     { l: 'Clienti seguiti', v: String(clienti.length), sub: `+ ${accounts.filter((a) => a.kind === 'societa').length} società del gruppo`, icon: Users },
-    { l: 'Contenuti questa settimana', v: String(weekPosts.length), sub: `${toPublish.length} da pubblicare`, icon: CalendarDays },
+    { l: 'Contenuti settimana', v: String(weekPosts.length), sub: toPublish.length ? `${toPublish.length} da pubblicare` : 'tutti pubblicati', icon: CalendarDays },
     { l: 'Campagne attive', v: String(activeCamps), sub: plannedCamps ? `${plannedCamps} programmate` : 'nessuna programmata', icon: Megaphone },
-    { l: 'Preventivi aperti', v: String(openQuotes.length), sub: openQuotes.length ? eur(openQuotes.reduce((s, q) => s + (q.total || 0), 0)) : undefined, icon: FileText },
-    { l: 'Spese del mese', v: eur(monthSpend), icon: Wallet },
-    { l: 'Senza programmazione', v: String(noPlan.length), sub: noPlan.slice(0, 2).map((a) => a.name).join(', ') + (noPlan.length > 2 ? '…' : ''), icon: AlertTriangle, warn: noPlan.length > 0 },
+    { l: 'Preventivi aperti', v: String(openQuotes.length), sub: openQuotes.length ? eur(openQuotes.reduce((t, q) => t + (q.total || 0), 0)) : 'nessuno in attesa', icon: FileText },
+    { l: 'Spese del mese', v: eur(monthSpend), sub: new Date().toLocaleDateString('it-IT', { month: 'long', year: 'numeric' }), icon: Wallet },
+    { l: 'Senza programmazione', v: String(noPlan.length), sub: noPlan.length ? noPlan.slice(0, 2).map((a) => a.name).join(', ') + (noPlan.length > 2 ? '…' : '') : 'tutti programmati', icon: AlertTriangle, warn: noPlan.length > 0 },
   ];
 
   return (
-    <div className="flex flex-col gap-5 text-left">
-      <div className="flex items-center justify-between gap-3 flex-wrap">
-        <div>
-          <h2 className="text-[22px] font-black tracking-tight text-[#161616] inline-flex items-center gap-2"><Megaphone className="w-5.5 h-5.5" /> Marketing · Dashboard</h2>
-          <p className="text-[12.5px] text-[#6b6b6b] font-semibold mt-1">La settimana del team marketing e la situazione di tutti i clienti.</p>
-        </div>
-      </div>
-
+    <div className="flex flex-col gap-6 text-left">
       {/* Visione d'insieme */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
-        {cards.map((c) => {
-          const Icon = c.icon;
-          return (
-            <button key={c.l} onClick={() => onOpen('#strategico/mkt-centro')} className="text-left bg-white border border-[#e2e2e2] rounded-[18px] p-3.5 shadow-sm hover:shadow-md transition-shadow cursor-pointer flex flex-col gap-1 min-w-0">
-              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#a0a0a0]"><Icon className="w-3.5 h-3.5" /> {c.l}</span>
-              <span className={`text-[22px] font-black leading-none ${c.warn ? 'text-[#e11d48]' : 'text-[#161616]'}`}>{c.v}</span>
-              {c.sub && <span className="text-[11.5px] text-[#6b6b6b] font-semibold truncate">{c.sub}</span>}
-            </button>
-          );
-        })}
-      </div>
+      <section className="flex flex-col gap-3">
+        <div className="flex items-baseline justify-between gap-3 flex-wrap">
+          <h2 className="text-[20px] font-black tracking-tight text-[#161616]">Situazione dei clienti</h2>
+          <span className="text-[12px] text-[#8f8f8f] font-semibold">Settimana dal {days[0].toLocaleDateString('it-IT', { day: 'numeric', month: 'long' })}</span>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+          {cards.map((c) => {
+            const Icon = c.icon;
+            return (
+              <button key={c.l} onClick={() => onOpen('#strategico/mkt-centro')} className="text-left bg-white border border-[#e2e2e2] rounded-[20px] p-4 hover:border-[#c0c0c0] hover:shadow-md transition-all cursor-pointer flex flex-col gap-3 min-w-0 h-full">
+                <span className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${c.warn ? 'bg-rose-50 text-[#e11d48]' : 'bg-[#f5f5f3] text-[#161616]'}`}><Icon className="w-4.5 h-4.5" /></span>
+                <span className="flex flex-col gap-1 min-w-0">
+                  <span className={`text-[26px] font-black leading-none tracking-tight ${c.warn ? 'text-[#e11d48]' : 'text-[#161616]'}`}>{c.v}</span>
+                  <span className="text-[12.5px] font-bold text-[#161616] truncate">{c.l}</span>
+                  <span className="text-[11.5px] text-[#8f8f8f] font-semibold truncate">{c.sub}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
       {/* Agenda di Strategico: la stessa agenda dell'app (Giorno · Settimana · Mese), solo voci di Strategico */}
-      {agenda}
+      {agenda && (
+        <section className="flex flex-col gap-3">
+          <h2 className="text-[20px] font-black tracking-tight text-[#161616]">Agenda del Marketing</h2>
+          {agenda}
+        </section>
+      )}
     </div>
   );
 };
