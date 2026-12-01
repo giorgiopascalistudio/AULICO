@@ -128,7 +128,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 }) => {
   const todayISO = isoDate(new Date());
   // Scope agenda: 'all' = tutta la squadra (voci condivise di società) · 'mine' = solo le mie
-  const [scope, setScope] = React.useState<'all' | 'mine'>('all');
+  // Agenda personale di Aulico: si parte da "Le mie" (tutto ciò a cui partecipo, in ogni società);
+  // nell'agenda di una società si parte da tutta la squadra di quella società.
+  const [scope, setScope] = React.useState<'all' | 'mine'>(socFilter ? 'all' : 'mine');
   const mineAppt = (a: Appointment) => (a.participants ? !!a.participants[myUid] : a.ownerUid === myUid);
   const mineTask = (t: Task) => t.assignee === myUid || (t.assignees || []).includes(myUid) || t.owner === myUid || (!t.assignee && !(t.assignees || []).length && t.createdBy === myUid);
   // Società di riferimento del task → colore blocco (esplicita, o dedotta dalla pratica collegata)
@@ -867,7 +869,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
           <div className="pillbar flex items-center bg-[#f0f0f0] border border-[#e2e2e2] p-[3px] rounded-2xl gap-[2px]">
             {(['all', 'mine'] as const).map((s) => (
               <button key={s} onClick={() => setScope(s)} className={`text-[12px] font-bold px-3 py-1.5 rounded-xl cursor-pointer border-none transition-colors ${scope === s ? 'bg-white text-[#161616] font-extrabold shadow-2xs' : 'bg-transparent text-[#8a8a8a] hover:text-[#161616]'}`}>
-                {s === 'all' ? 'Tutta la squadra' : 'Solo le mie'}
+                {s === 'all' ? (socFilter ? 'Tutta la squadra' : 'Tutte le società') : (socFilter ? 'Solo le mie' : 'Le mie')}
               </button>
             ))}
           </div>
@@ -891,7 +893,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
             onClick={() => onNewTask(isoDate(calDate))}
             className="btn bg-[#161616] hover:bg-black border-none text-white font-bold text-[12.5px] py-2.5 px-4 rounded-2xl flex items-center gap-1.5 cursor-pointer shadow-xs transition-all hover:scale-[1.01]"
           >
-            <Plus className="w-4 h-4" /> Nuovo impegno
+            <Plus className="w-4 h-4" /> Impegno o appuntamento
           </button>
         </div>
       </div>

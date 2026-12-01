@@ -6123,6 +6123,51 @@ export default function App() {
   }
 
   const renderView = () => {
+    /** Agenda: personale (socScope null = tutte le società) o di una società (solo le sue voci). */
+    const agendaFor = (socScope: string | null) => {
+        const myUidC = currentUser.uid;
+        const mineTask = (t: any) => t.assignee === myUidC || (t.assignees || []).includes(myUidC) || t.createdBy === myUidC || t.owner === myUidC;
+        const mineAppt = (a: any) => (a.participants ? !!a.participants[myUidC] : a.ownerUid === myUidC);
+        /* Agenda di SOCIETÀ: solo le voci di quella società (niente cross-società, vedi §10/§12).
+           L'agenda personale di Aulico (holding) resta l'unica che le mostra tutte.
+           Società della voce: campo esplicito, o dedotta dalla divisione della pratica collegata. */
+
+        const projDiv = (pid?: string | null) => (pid ? ((projects[pid]?.division as string) || null) : null);
+        const taskInSoc = (t: Task) => !socScope || (t.societa || projDiv(t.projectId)) === socScope;
+        const apptInSoc = (a: Appointment) => !socScope || a.societa === socScope;
+        return (
+        <CalendarView
+          /* Agenda personale: società-wide (voci condivise) + le proprie voci private */
+          tasks={Object.values(tasks).filter((t) => (t.private ? mineTask(t) : true)).filter(taskInSoc)}
+          /* projects: alimenta i task di fascicolo (projTasksOn) e il nome-pratica → va filtrato con lo stesso criterio */
+          projects={Object.values(projects).filter((p) => !socScope || (p.division as string) === socScope)}
+          appointments={Object.values(appointments).filter((a) => (a.private ? mineAppt(a) : true)).filter(apptInSoc)}
+          calView={calView}
+          calDate={calDate}
+          onSetCalView={setCalView}
+          onSetCalDate={setCalDate}
+          onToggleTask={handleToggleTask}
+          onEditTask={handleEditTask}
+          onEditAppointment={handleEditAppointment}
+          onConfirmAppointment={handleConfirmAppointment}
+          onDeclineAppointment={handleDeclineAppointment}
+          onDeleteAppointment={handleDeleteAppointment}
+          /* Dall'agenda di una società la nuova voce nasce già di quella società (altrimenti
+             sparirebbe subito dall'agenda in cui la si sta creando). */
+          onNewTask={(pDate) => openNewTaskEditor(pDate, undefined, socScope || undefined)}
+          myUid={currentUser.uid}
+          myName={currentUser.name}
+          teamLeave={Object.values(teamLeave)}
+          onSaveLeave={handleSaveLeave}
+          onDeleteLeave={handleDeleteLeave}
+          /* Ferie & assenze SOLO nell'agenda personale (Aulico), non nelle agende delle società */
+          showLeave={(activeSocieta as string) === 'holding'}
+          socFilter={socScope}
+          onToggleTimer={handleToggleTimer}
+          runningTaskId={myRunning?.taskId || null}
+        />
+      );
+    };
     switch (route) {
       case 'dashboard':
         return (
@@ -6152,50 +6197,8 @@ export default function App() {
           />
         );
 
-      case 'calendario': {
-        const myUidC = currentUser.uid;
-        const mineTask = (t: any) => t.assignee === myUidC || (t.assignees || []).includes(myUidC) || t.createdBy === myUidC || t.owner === myUidC;
-        const mineAppt = (a: any) => (a.participants ? !!a.participants[myUidC] : a.ownerUid === myUidC);
-        /* Agenda di SOCIETÀ: solo le voci di quella società (niente cross-società, vedi §10/§12).
-           L'agenda personale di Aulico (holding) resta l'unica che le mostra tutte.
-           Società della voce: campo esplicito, o dedotta dalla divisione della pratica collegata. */
-        const socScope = (activeSocieta as string) !== 'holding' ? (activeSocieta as string) : null;
-        const projDiv = (pid?: string | null) => (pid ? ((projects[pid]?.division as string) || null) : null);
-        const taskInSoc = (t: Task) => !socScope || (t.societa || projDiv(t.projectId)) === socScope;
-        const apptInSoc = (a: Appointment) => !socScope || a.societa === socScope;
-        return (
-          <CalendarView
-            /* Agenda personale: società-wide (voci condivise) + le proprie voci private */
-            tasks={Object.values(tasks).filter((t) => (t.private ? mineTask(t) : true)).filter(taskInSoc)}
-            /* projects: alimenta i task di fascicolo (projTasksOn) e il nome-pratica → va filtrato con lo stesso criterio */
-            projects={Object.values(projects).filter((p) => !socScope || (p.division as string) === socScope)}
-            appointments={Object.values(appointments).filter((a) => (a.private ? mineAppt(a) : true)).filter(apptInSoc)}
-            calView={calView}
-            calDate={calDate}
-            onSetCalView={setCalView}
-            onSetCalDate={setCalDate}
-            onToggleTask={handleToggleTask}
-            onEditTask={handleEditTask}
-            onEditAppointment={handleEditAppointment}
-            onConfirmAppointment={handleConfirmAppointment}
-            onDeclineAppointment={handleDeclineAppointment}
-            onDeleteAppointment={handleDeleteAppointment}
-            /* Dall'agenda di una società la nuova voce nasce già di quella società (altrimenti
-               sparirebbe subito dall'agenda in cui la si sta creando). */
-            onNewTask={(pDate) => openNewTaskEditor(pDate, undefined, socScope || undefined)}
-            myUid={currentUser.uid}
-            myName={currentUser.name}
-            teamLeave={Object.values(teamLeave)}
-            onSaveLeave={handleSaveLeave}
-            onDeleteLeave={handleDeleteLeave}
-            /* Ferie & assenze SOLO nell'agenda personale (Aulico), non nelle agende delle società */
-            showLeave={(activeSocieta as string) === 'holding'}
-            socFilter={socScope}
-            onToggleTimer={handleToggleTimer}
-            runningTaskId={myRunning?.taskId || null}
-          />
-        );
-      }
+      case 'calendario':
+        return agendaFor((activeSocieta as string) !== 'holding' ? (activeSocieta as string) : null);
 
       case 'progetti':
       case 'progetto':
@@ -7426,7 +7429,6 @@ export default function App() {
         }
         // Il portale "Marketing" di Strategico: agenda della settimana + visione d'insieme dei clienti.
         if (activeSection === 'marketing' && activeSocieta === 'strategico') {
-          const isStrat = (soc?: string | null, pid?: string | null) => soc === 'strategico' || (!soc && !!pid && projects[pid]?.division === 'strategico');
           const socAcc: MktAccount[] = (['strategico', 'studio', 'materico', 'unico', 'fantastico'] as const).map((s) => ({
             id: s, kind: 'societa' as const, name: (SOCIETA_LABEL as any)[s] || s, active: true, liberatoria: true, createdAt: 0,
             ...(mktAccounts[s] ? { ...mktAccounts[s], id: s, kind: 'societa' as const, name: (SOCIETA_LABEL as any)[s] || s } : {}),
@@ -7434,17 +7436,12 @@ export default function App() {
           return (
             <React.Suspense fallback={<div className="text-[13px] text-[#6b6b6b] p-8 text-center">Carico…</div>}>
               <MktDashboard
-                tasks={Object.values(tasks).filter((t: any) => t && isStrat(t.societa, t.projectId)) as any}
-                appointments={Object.values(appointments).filter((a: any) => a && a.societa === 'strategico') as any}
                 accounts={[...socAcc, ...Object.values(mktAccounts).filter((a) => a.kind === 'cliente')]}
                 posts={Object.values(editorialPosts)}
                 expenses={Object.values(mktExpenses)}
                 quotes={Object.values(quotes).filter((q: any) => q.division === 'strategico') as any}
-                userName={(uid) => (uid && (users[uid]?.name || (directory as any)[uid]?.name)) || ''}
-                onNewTask={(d) => openNewTaskEditor(d, '', 'strategico')}
-                onNewAppointment={(d) => handleOpenNewAppointment(d, 'strategico')}
-                onToggleTask={(t: any) => handleToggleTask(t.id, t.date)}
                 onOpen={(h) => { window.location.hash = h; }}
+                agenda={agendaFor('strategico')}
               />
             </React.Suspense>
           );
